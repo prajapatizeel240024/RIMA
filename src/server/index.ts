@@ -1,0 +1,22 @@
+import { serve } from "@hono/node-server";
+import { serveStatic } from "@hono/node-server/serve-static";
+import { Hono } from "hono";
+import { api } from "./api";
+import { app } from "./app";
+import { requestTime } from "./clock";
+import { port } from "./config";
+import type { Env } from "./http";
+
+const server = new Hono<Env>()
+  .use(async (c, next) => {
+    c.set("now", requestTime(c.req.header("x-test-clock")));
+    await next();
+  })
+  .route("/v1", api)
+  .route("/app", app)
+  .use(serveStatic({ root: "dist" }))
+  .get("*", serveStatic({ path: "dist/index.html" }));
+
+serve({ fetch: server.fetch, port }, () => {
+  console.log(`Rental Desk is running at http://localhost:${port}`);
+});

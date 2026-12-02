@@ -1,0 +1,92 @@
+import { format, parseISO } from "date-fns";
+import { sql } from "drizzle-orm";
+import { check, customType, index, integer, pgTable, text, time } from "drizzle-orm/pg-core";
+
+// Drizzle's own timestamp type reads a value without a time zone as UTC. These columns hold local shop
+// time, so they are read and written in the time zone of the machine.
+export const localTimestamp = customType<{ data: Date; driverData: string }>({
+  dataType: () => "timestamp",
+  fromDriver: (value) => parseISO(value.replace(" ", "T")),
+  toDriver: (value) => format(value, "yyyy-MM-dd HH:mm:ss.SSS"),
+});
+
+export const shops = pgTable("shops", {
+  id: integer().primaryKey().generatedByDefaultAsIdentity(),
+  name: text().notNull().unique(),
+  opensAt: time("opens_at").notNull(),
+  closesAt: time("closes_at").notNull(),
+});
+
+export const staff = pgTable(
+  "staff",
+  {
+    id: integer().primaryKey().generatedByDefaultAsIdentity(),
+    name: text().notNull(),
+    shopId: integer("shop_id")
+      .notNull()
+      .references(() => shops.id),
+    role: text({ enum: ["counter", "shop_lead"] }).notNull(),
+  },
+  (table) => [check("staff_role_check", sql`${table.role} in ('counter', 'shop_lead')`)],
+);
+
+export const customers = pgTable(
+  "customers",
+  {
+    id: integer().primaryKey().generatedByDefaultAsIdentity(),
+    name: text().notNull(),
+    kind: text({ enum: ["contractor", "homeowner"] }).notNull(),
+    phone: text(),
+    email: text(),
+  },
+  (table) => [check("customers_kind_check", sql`${table.kind} in ('contractor', 'homeowner')`)],
+);
+
+export const tools = pgTable(
+  "tools",
+  {
+    id: integer().primaryKey().generatedByDefaultAsIdentity(),
+    name: text().notNull().unique(),
+    category: text().notNull(),
+    dailyRateCents: integer("daily_rate_cents").notNull(),
+  },
+  (table) => [check("tools_daily_rate_cents_check", sql`${table.dailyRateCents} > 0`)],
+);
+
+export const rentals = pgTable(
+  "rentals",
+  {
+    id: integer().primaryKey().generatedByDefaultAsIdentity(),
+    shopId: integer("shop_id")
+      .notNull()
+      .references(() => shops.id),
+    customerId: integer("customer_id")
+      .notNull()
+      .references(() => customers.id),
+    toolId: integer("tool_id")
+      .notNull()
+      .references(() => tools.id),
+    checkedOutAt: localTimestamp("checked_out_at").notNull(),
+    checkedOutBy: integer("checked_out_by")
+      .notNull()
+      .references(() => staff.id),
+    dueAt: localTimestamp("due_at").notNull(),
+    checkedInAt: localTimestamp("checked_in_at"),
+    checkedInBy: integer("checked_in_by").references(() => staff.id),
+    lateFeeCents: integer("late_fee_cents"),
+    poNumber: text("po_number"),
+    note: text(),
+  },
+  (table) => [
+    check("rentals_late_fee_cents_check", sql`${table.lateFeeCents} >= 0`),
+    check("rentals_due_after_check_out", sql`${table.dueAt} > ${table.checkedOutAt}`),
+    check("rentals_checked_in_by_someone", sql`(${table.checkedInAt} is null) = (${table.checkedInBy} is null)`),
+    check("rentals_checked_in_with_fee", sql`(${table.checkedInAt} is null) = (${table.lateFeeCents} is null)`),
+    index("rentals_out_idx")
+      .on(table.shopId, table.dueAt)
+      .where(sql`${table.checkedInAt} is null`),
+    index("rentals_due_idx").on(table.dueAt, table.id),
+    index("rentals_customer_idx").on(table.customerId, table.checkedOutAt),
+    index("rentals_checked_in_idx").on(table.checkedInAt),
+  ],
+);

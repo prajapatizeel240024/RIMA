@@ -1,0 +1,144 @@
+import { addDays } from "date-fns";
+import { Hono } from "hono";
+import { getCookie, setCookie } from "hono/cookie";
+import { createMiddleware } from "hono/factory";
+import { z } from "zod";
+import { type CustomerRental, findCustomer, listCustomerRentals, searchCustomers } from "./customers";
+import { toDateValue, toTimestamp } from "./dates";
+import { db } from "./db";
+import { daysLate } from "./fees";
+import { type Env, ID, errorBody, onError, validate } from "./http";
+import {
+  MAX_RENTAL_DAYS,
+  type Rental,
+  RentalError,
+  checkIn,
+  checkOut,
+  defaultDueDate,
+  editRental,
+  findRental,
+  listOutRentals,
+  rentalStatus,
+} from "./rentals";
+import { lateFeesByShopAndMonth } from "./reports";
+import { findStaff, listShops, listStaff } from "./shops";
+import { listTools } from "./tools";
+
+async function sessionStaff(cookie: string | undefined) {
+  return cookie && /^\d{1,9}$/.test(cookie) ? findStaff(db, Number(cookie)) : null;
+}
+
+const requireSession = createMiddleware<Env>(async (c, next) => {
+  const staff = await sessionStaff(getCookie(c, "staff_id"));
+  if (!staff) return c.json(errorBody("unauthorized", "Choose a staff member first."), 401);
+  c.set("staff", staff);
+  await next();
+});
+
+function rentalView(rental: Rental, now: Date) {
+  return {
+    ...rental,
+    checkedOutAt: toTimestamp(rental.checkedOutAt),
+    dueAt: toTimestamp(rental.dueAt),
+    checkedInAt: rental.checkedInAt && toTimestamp(rental.checkedInAt),
+    status: rentalStatus(rental, now),
+    daysLate: daysLate(rental.dueAt, rental.checkedInAt ?? now),
+  };
+}
+
+function customerRentalView(rental: CustomerRental) {
+  return {
+    ...rental,
+    checkedOutAt: toTimestamp(rental.checkedOutAt),
+    dueAt: toTimestamp(rental.dueAt),
+    checkedInAt: rental.checkedInAt && toTimestamp(rental.checkedInAt),
+  };
+}
+
+async function findRentalView(rentalId: number, now: Date) {
+  const rental = await findRental(db, rentalId);
+  if (!rental) throw new RentalError("not_found", "No such rental.");
+  return rentalView(rental, now);
+}
+
+async function findKnownCustomer(customerId: number) {
+  const customer = await findCustomer(db, customerId);
+  if (!customer) throw new RentalError("not_found", "No such customer.");
+  return customer;
+}
+
+export type RentalView = ReturnType<typeof rentalView>;
+export type CustomerRentalView = ReturnType<typeof customerRentalView>;
+
+const sessionBody = z.object({ staffId: z.number().int() });
+
+const checkOutBody = z.object({
+  customerId: z.number().int(),
+  toolId: z.number().int(),
+  dueDate: z.string(),
+  poNumber: z.string(),
+  note: z.string(),
+});
+
+const editBody = z.object({ dueDate: z.string(), poNumber: z.string(), note: z.string() });
+
+export const app = new Hono<Env>()
+  .onError(onError)
+  .get("/staff", async (c) => {
+    return c.json({ shops: await listShops(db), staff: await listStaff(db) });
+  })
+  .get("/session", async (c) => {
+    return c.json({ staff: await sessionStaff(getCookie(c, "staff_id")) });
+  })
+  .post("/session", validate("json", sessionBody), async (c) => {
+    const staff = await findStaff(db, c.req.valid("json").staffId);
+    if (!staff) return c.json(errorBody("not_found", "No such staff member."), 404);
+    setCookie(c, "staff_id", String(staff.id), { path: "/", httpOnly: true, sameSite: "Lax" });
+    return c.json({ staff });
+  })
+  .use(requireSession)
+  .get("/shop", async (c) => {
+    const rentals = await listOutRentals(db, c.get("staff").shopId);
+    return c.json({ rentals: rentals.map((rental) => rentalView(rental, c.get("now"))) });
+  })
+  .get("/customers", async (c) => {
+    const name = (c.req.query("name") ?? "").trim();
+    return c.json({ customers: name === "" ? [] : await searchCustomers(db, name) });
+  })
+  .get(`/customers/:id${ID}`, async (c) => {
+    const customer = await findKnownCustomer(Number(c.req.param("id")));
+    const rentals = await listCustomerRentals(db, customer.id);
+    return c.json({ customer, rentals: rentals.map(customerRentalView) });
+  })
+  .get(`/customers/:id${ID}/check-out`, async (c) => {
+    const today = c.get("now");
+    return c.json({
+      customer: await findKnownCustomer(Number(c.req.param("id"))),
+      tools: await listTools(db),
+      defaultDueDate: toDateValue(defaultDueDate(today)),
+      firstDueDate: toDateValue(addDays(today, 1)),
+      lastDueDate: toDateValue(addDays(today, MAX_RENTAL_DAYS)),
+    });
+  })
+  .post("/rentals", validate("json", checkOutBody), async (c) => {
+    const staff = c.get("staff");
+    const id = await checkOut(db, staff, { shopId: staff.shopId, ...c.req.valid("json") }, c.get("now"));
+    return c.json({ id }, 201);
+  })
+  .get(`/rentals/:id${ID}`, async (c) => {
+    return c.json({ rental: await findRentalView(Number(c.req.param("id")), c.get("now")) });
+  })
+  .put(`/rentals/:id${ID}`, validate("json", editBody), async (c) => {
+    const rentalId = Number(c.req.param("id"));
+    await editRental(db, c.get("staff"), rentalId, c.req.valid("json"));
+    return c.json({ rental: await findRentalView(rentalId, c.get("now")) });
+  })
+  .post(`/rentals/:id${ID}/check-in`, async (c) => {
+    const rentalId = Number(c.req.param("id"));
+    await checkIn(db, c.get("staff"), rentalId, c.get("now"));
+    return c.json({ rental: await findRentalView(rentalId, c.get("now")) });
+  })
+  .get("/reports/late-fees", async (c) => {
+    return c.json({ shops: await listShops(db), rows: await lateFeesByShopAndMonth(db) });
+  })
+  .all("*", (c) => c.json(errorBody("not_found", "There is nothing at this address."), 404));

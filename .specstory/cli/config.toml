@@ -1,0 +1,14 @@
+# SpecStory CLI settings for this repository.
+# Sessions stay in this repository: no cloud sync, no usage analytics, no version check.
+
+[cloud_sync]
+enabled = false
+
+[version_check]
+enabled = false
+
+[analytics]
+enabled = false
+
+[redaction]
+enabled = true

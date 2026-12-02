@@ -1,1 +1,83 @@
-# RIMA
+# Rental Desk
+
+Rental Desk is the system the counter staff at Tallgrass Tool Rental use to check tools out to customers and check them back in. It is live in Tallgrass's three shops.
+
+The operations manager at Tallgrass Tool Rental asks:
+
+> Customers call asking to keep a tool a few more days, past the week we allow. Let staff extend a rental, and keep a record of who extended it and when.
+
+Make that change. Keep TypeScript and Postgres. `CANDIDATE.md` covers setup and what to hand in.
+
+## How it works
+
+Tallgrass has three shops: Downtown, Northside and Riverbend. All three are open Monday to Saturday from 7 AM to 6 PM and closed on Sunday.
+
+- A rental is due at closing time (6 PM) on its due date. The due date must be a day the shop is open, and a rental lasts 1 to 7 days.
+- A tool checked in after that is charged a late fee: the tool's daily rate for each calendar day after the due date. Sundays count, so a tool due on Saturday and checked in on Monday is charged two days.
+- Staff can only check in or edit rentals at their own shop.
+- There is no sign-in. On the first page you pick a shop and the staff member you are acting as, and Rental Desk remembers the choice in a cookie. API clients name the staff member in a header.
+
+Screens:
+
+- **Shop**: the tools that are out from your shop, with overdue ones marked, and a check-in button for each.
+- **Check out**: find a customer, then choose a tool and a due date, with an optional PO number and note.
+- **Rental**: one rental, with a form to edit its due date, PO number and note while it is out.
+- **Customers**: search by name; each customer page shows their rental history and late fees.
+- **Late fees**: late fees per shop per month, as a count and a total.
+
+## Who uses Rental Desk
+
+- Counter staff use Rental Desk on the shop computers.
+- The tablets at the counters ("kiosks") run an app that calls [the API](docs/api.md). The app was last updated in the spring and is updated a few times a year. When a request gets no answer within 5 seconds, the app sends it again. When staff open a rental and save the edit form, the app sends the whole form back with `PUT`.
+- Accounting's nightly job downloads the late fee export for the current month and the previous month.
+
+## Running it locally
+
+You need Node.js 24 or later and Docker.
+
+```
+docker compose up -d
+npm install
+npm run setup
+npm run dev
+```
+
+Then open http://localhost:4300.
+
+`npm run dev` runs the screens on port 4300 and the server on port 4301, and restarts them when a file changes. The server is in `src/server` and uses Hono. The screens are in `src/web` and use React and Vite; they load and save through the server's routes under `/app`.
+
+`docker compose up -d` starts Postgres 16 on port 54329.
+
+`npm run setup` is for local development. It rebuilds the database from nothing: it drops everything, applies the migrations, loads the data in `db/seed.sql`, and then moves every date forward by a whole number of weeks so that the newest check-out falls within the last 7 days.
+
+## Database
+
+The database has five tables.
+
+| Table | What it holds |
+| --- | --- |
+| `shops` | The three shops and their opening hours. |
+| `staff` | Counter staff and shop leads, each at one shop. |
+| `customers` | Contractors and homeowners. |
+| `tools` | The rental catalogue with each tool's daily rate in cents. Shops stock several of most tools. |
+| `rentals` | One row per tool checked out: who took it, when it is due, an optional PO number (contractors' purchase order reference) and note, and, once it is back, when it was checked in, by whom, and the late fee charged. |
+
+All times are local shop time, stored as `timestamp` without time zone. Rental Desk uses the clock and time zone of the machine it runs on.
+
+### Changing the schema
+
+The tables are defined with Drizzle in `src/server/schema.ts`. The schema is built by the numbered SQL files in `db/migrations/`, applied in order, and Drizzle records which have been applied. `npm run migrate` applies the ones that are pending and does nothing when there are none. To change the schema, change `schema.ts` and run `npm run generate`, which writes the next numbered file.
+
+The shops' database holds their live data and is never rebuilt from the seed. A new version of Rental Desk is put in place there by running `npm install`, `npm run build`, `npm run migrate`, then `npm start`, which serves the built screens and the API on port 4301.
+
+## Tests
+
+```
+npm test
+```
+
+`test/fees.test.ts` covers the late fee rule.
+
+`npm run typecheck` checks the types.
+
+To run Rental Desk at a known time, set the environment variable `TEST_CLOCK`, for example to `2026-06-01T09:30:00`. Rental Desk and `npm run setup` then treat that as the current time, and a request can carry an `X-Test-Clock` header in the same format to set the time for that request. Without `TEST_CLOCK` the header is ignored.
