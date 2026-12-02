@@ -30,7 +30,8 @@ A sample of real traffic is in [`traffic-sample.jsonl`](traffic-sample.jsonl): o
 - A rental is due at the shop's closing time on its due date.
 - A due date must be a day the shop is open, so never a Sunday.
 - A rental lasts 1 to 7 days: the due date is at least 1 and at most 7 days after the check-out date.
-- Staff can only check out, check in or edit rentals at their own shop.
+- A rental that is still out can be extended past that: each extension moves the due date later, to at most 7 days after the current due date or after today, whichever is later. A rental can be extended more than once. Each extension is recorded with the staff member who made it and when.
+- Staff can only check out, check in, edit or extend rentals at their own shop.
 - A tool checked in after it is due is charged its daily rate for each calendar day after the due date.
 
 ## The rental object
@@ -49,11 +50,23 @@ A sample of real traffic is in [`traffic-sample.jsonl`](traffic-sample.jsonl): o
   "late_fee_cents": null,
   "po_number": "PO-48213",
   "note": null,
-  "status": "out"
+  "status": "out",
+  "extensions": [
+    {
+      "id": 12,
+      "extended_at": "2026-11-30T09:12:40",
+      "extended_by": 3,
+      "previous_due_at": "2026-12-01T18:00:00",
+      "new_due_at": "2026-12-04T18:00:00",
+      "reason": "Customer called, job running long."
+    }
+  ]
 }
 ```
 
 `status` is `out` (not back, not yet due), `overdue` (not back, past `due_at`) or `returned`. `checked_in_at`, `checked_in_by` and `late_fee_cents` are null until the rental is returned. `po_number` and `note` are null when empty.
+
+`extensions` lists the times the due date was extended, oldest first, and is empty for most rentals. `due_at` is always the current due date.
 
 ## Endpoints
 
@@ -99,7 +112,19 @@ Replaces the editable fields of a rental that is still out.
 { "due_date": "2026-12-02", "po_number": "PO-48213", "note": "Fuel can loaned." }
 ```
 
-All three fields are required and all three are replaced; send null to clear `po_number` or `note`. The due date rules apply to `due_date`. Returns 200 with the rental, or 409 `already_returned`.
+All three fields are required and all three are replaced; send null to clear `po_number` or `note`. The due date rules apply to `due_date`: it must be 1 to 7 days after the check-out date, or the rental's current due date, so that sending back the form of an extended rental keeps its due date. To move a due date further out, extend the rental. Returns 200 with the rental, or 409 `already_returned`.
+
+### POST /v1/rentals/:id/extend
+
+Extends a rental that is still out: moves its due date to `due_date` and records the extension as made now, by the staff member in `X-Staff-Id`.
+
+```json
+{ "due_date": "2026-12-04", "reason": "Customer called, job running long." }
+```
+
+`reason` is optional. `due_date` must be after the current due date, on a day the shop is open, and at most 7 days after the current due date or after today, whichever is later. An overdue rental can be extended. Returns 200 with the rental, including the new entry in `extensions`, or 409 `already_returned`.
+
+A request whose `due_date` is the day the rental is already due on returns 200 and records nothing, so sending the same request again is safe.
 
 ### POST /v1/rentals/:id/check-in
 

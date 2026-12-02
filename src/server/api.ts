@@ -5,7 +5,19 @@ import { searchCustomers } from "./customers";
 import { toTimestamp } from "./dates";
 import { db } from "./db";
 import { type Env, ID, errorBody, onError, validate } from "./http";
-import { type Rental, RentalError, checkIn, checkOut, editRental, findRental, listRentals, rentalStatus } from "./rentals";
+import {
+  type Rental,
+  RentalError,
+  type RentalExtension,
+  checkIn,
+  checkOut,
+  editRental,
+  extendRental,
+  findRental,
+  listExtensions,
+  listRentals,
+  rentalStatus,
+} from "./rentals";
 import { lateFeeExport } from "./reports";
 import { findStaff, listShops } from "./shops";
 import { listTools } from "./tools";
@@ -55,6 +67,8 @@ const editBody = z
   .refine((body) => "due_date" in body && "po_number" in body && "note" in body, ALL_REQUIRED)
   .pipe(z.object({ due_date: date("due_date"), po_number: text("po_number"), note: text("note") }));
 
+const extendBody = z.object({ due_date: date("due_date"), reason: text("reason") }, NOT_AN_OBJECT);
+
 const PAGE = "page must be a positive integer.";
 
 const rentalsQuery = z.object({
@@ -71,7 +85,18 @@ const exportQuery = z.object({
   month: z.string("month must look like 2026-06.").regex(/^\d{4}-(0[1-9]|1[0-2])$/, "month must look like 2026-06."),
 });
 
-function rentalJson(rental: Rental, now: Date) {
+function extensionJson(extension: RentalExtension) {
+  return {
+    id: extension.id,
+    extended_at: toTimestamp(extension.extendedAt),
+    extended_by: extension.extendedBy,
+    previous_due_at: toTimestamp(extension.previousDueAt),
+    new_due_at: toTimestamp(extension.newDueAt),
+    reason: extension.reason,
+  };
+}
+
+function rentalJson(rental: Rental, extensions: RentalExtension[], now: Date) {
   return {
     id: rental.id,
     shop_id: rental.shopId,
@@ -86,13 +111,28 @@ function rentalJson(rental: Rental, now: Date) {
     po_number: rental.poNumber,
     note: rental.note,
     status: rentalStatus(rental, now),
+    extensions: extensions.map(extensionJson),
   };
+}
+
+// The extensions of each rental, in one query for the whole page.
+async function rentalsJson(rentals: Rental[], now: Date) {
+  const extended = rentals.filter((rental) => rental.extensionCount > 0).map((rental) => rental.id);
+  const extensions = extended.length === 0 ? [] : await listExtensions(db, extended);
+  return rentals.map((rental) =>
+    rentalJson(
+      rental,
+      extensions.filter((extension) => extension.rentalId === rental.id),
+      now,
+    ),
+  );
 }
 
 async function findRentalJson(rentalId: number, now: Date) {
   const rental = await findRental(db, rentalId);
   if (!rental) throw new RentalError("not_found", "No such rental.");
-  return rentalJson(rental, now);
+  const [json] = await rentalsJson([rental], now);
+  return json;
 }
 
 export const api = new Hono<Env>()
@@ -121,7 +161,7 @@ export const api = new Hono<Env>()
     const { shop_id: shopId, status, page } = c.req.valid("query");
     const now = c.get("now");
     const { rentals, total } = await listRentals(db, { shopId, status, page }, now);
-    return c.json({ rentals: rentals.map((rental) => rentalJson(rental, now)), page, total });
+    return c.json({ rentals: await rentalsJson(rentals, now), page, total });
   })
   .post("/rentals", requireStaff, validate("json", checkOutBody), async (c) => {
     const body = c.req.valid("json");
@@ -151,6 +191,12 @@ export const api = new Hono<Env>()
       poNumber: body.po_number ?? null,
       note: body.note ?? null,
     });
+    return c.json(await findRentalJson(rentalId, c.get("now")));
+  })
+  .post(`/rentals/:id${ID}/extend`, requireStaff, validate("json", extendBody), async (c) => {
+    const rentalId = Number(c.req.param("id"));
+    const body = c.req.valid("json");
+    await extendRental(db, c.get("staff"), rentalId, { dueDate: body.due_date, reason: body.reason }, c.get("now"));
     return c.json(await findRentalJson(rentalId, c.get("now")));
   })
   .post(`/rentals/:id${ID}/check-in`, requireStaff, async (c) => {

@@ -1,13 +1,15 @@
-import { addDays, differenceInCalendarDays, isSunday } from "date-fns";
-import { and, count, eq, gte, isNotNull, isNull, lt, sql } from "drizzle-orm";
+import { addDays, differenceInCalendarDays, isSameDay, isSunday, max } from "date-fns";
+import { and, count, eq, gte, inArray, isNotNull, isNull, lt, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import { parseDate } from "./dates";
 import type { Db } from "./db";
 import { lateFeeCents } from "./fees";
-import { customers, rentals, shops, staff as staffTable, tools } from "./schema";
+import { customers, rentalExtensions, rentals, shops, staff as staffTable, tools } from "./schema";
 import type { Staff } from "./shops";
 
 export const MAX_RENTAL_DAYS = 7;
+// One extension pushes the due date out by at most this many days. Extend again if the customer needs longer.
+export const MAX_EXTENSION_DAYS = 7;
 export const PAGE_SIZE = 50;
 
 export type RentalStatus = "out" | "overdue" | "returned";
@@ -53,6 +55,7 @@ function selectRentals(db: Db) {
       lateFeeCents: rentals.lateFeeCents,
       poNumber: rentals.poNumber,
       note: rentals.note,
+      extensionCount: sql<number>`(select count(*)::int from ${rentalExtensions} where ${rentalExtensions.rentalId} = ${rentals.id})`,
     })
     .from(rentals)
     .innerJoin(shops, eq(shops.id, rentals.shopId))
@@ -115,12 +118,36 @@ export function defaultDueDate(today: Date): Date {
   return isSunday(next) ? addDays(next, 1) : next;
 }
 
-export function dueDateProblem(dueDate: string, checkedOutAt: Date): string | null {
+// The due date rule for checking out and for editing. An edit passes the rental's current due date too: a rental
+// that has been extended is due later than the week a rental normally lasts, and saving the edit form must not
+// reject the due date it already has.
+export function dueDateProblem(dueDate: string, checkedOutAt: Date, currentDueAt?: Date): string | null {
   const date = parseDate(dueDate);
   if (!date) return "Choose a due date.";
+  if (currentDueAt && isSameDay(date, currentDueAt)) return null;
   const days = differenceInCalendarDays(date, checkedOutAt);
   if (days < 1 || days > MAX_RENTAL_DAYS) {
-    return `A rental lasts 1 to ${MAX_RENTAL_DAYS} days from the day it is checked out.`;
+    const rule = `A rental lasts 1 to ${MAX_RENTAL_DAYS} days from the day it is checked out.`;
+    return currentDueAt ? `${rule} To keep a tool out longer, extend the rental.` : rule;
+  }
+  if (isSunday(date)) return "The shops are closed on Sunday. Choose another due date.";
+  return null;
+}
+
+// The last day an extension made today may move the due date to. Extending is allowed past the due date, since
+// that is when customers call, so the week is counted from today when the rental is already overdue.
+export function lastExtensionDate(currentDueAt: Date, today: Date): Date {
+  return addDays(max([currentDueAt, today]), MAX_EXTENSION_DAYS);
+}
+
+// The due date rule for extending: later than the current due date, at most lastExtensionDate, on a day the shop
+// is open.
+export function extensionProblem(newDueDate: string, currentDueAt: Date, today: Date): string | null {
+  const date = parseDate(newDueDate);
+  if (!date) return "Choose a new due date.";
+  if (differenceInCalendarDays(date, currentDueAt) < 1) return "The new due date must be after the current due date.";
+  if (differenceInCalendarDays(date, lastExtensionDate(currentDueAt, today)) > 0) {
+    return `An extension adds at most ${MAX_EXTENSION_DAYS} days. Extend the rental again if the customer needs longer.`;
   }
   if (isSunday(date)) return "The shops are closed on Sunday. Choose another due date.";
   return null;
@@ -195,7 +222,7 @@ export interface RentalEdit {
 
 export async function editRental(db: Db, staff: Staff, rentalId: number, edit: RentalEdit): Promise<void> {
   const rental = await findOutRental(db, staff, rentalId);
-  const problem = dueDateProblem(edit.dueDate, rental.checkedOutAt);
+  const problem = dueDateProblem(edit.dueDate, rental.checkedOutAt, rental.dueAt);
   if (problem) throw new RentalError("invalid_due_date", problem);
 
   const updated = await db
@@ -221,3 +248,71 @@ export async function checkIn(db: Db, staff: Staff, rentalId: number, at: Date):
   if (updated.length !== 1) throw alreadyReturned();
   return fee;
 }
+
+export interface Extension {
+  dueDate: string;
+  reason?: string | null;
+}
+
+// Pushes the due date of a rental that is still out to a later day and records who did it and when. Returns
+// false, and records nothing, when the rental is already due on that day: the kiosks send a request again when
+// they get no answer within 5 seconds, and a repeat must not record a second extension.
+export async function extendRental(
+  db: Db,
+  staff: Staff,
+  rentalId: number,
+  extension: Extension,
+  at: Date,
+): Promise<boolean> {
+  const date = parseDate(extension.dueDate);
+  return db.transaction(async (tx) => {
+    const [rental] = await tx
+      .select({ shopId: rentals.shopId, dueAt: rentals.dueAt, checkedInAt: rentals.checkedInAt })
+      .from(rentals)
+      .where(eq(rentals.id, rentalId))
+      .for("update");
+    if (!rental) throw new RentalError("not_found", "No such rental.");
+    if (rental.shopId !== staff.shopId) {
+      throw new RentalError("wrong_shop", "Staff can only extend rentals at their own shop.");
+    }
+    if (rental.checkedInAt) throw alreadyReturned();
+    if (date && isSameDay(date, rental.dueAt)) return false;
+    const problem = extensionProblem(extension.dueDate, rental.dueAt, at);
+    if (problem) throw new RentalError("invalid_due_date", problem);
+
+    const [updated] = await tx
+      .update(rentals)
+      .set({ dueAt: closingTimeOn(extension.dueDate, rental.shopId) })
+      .where(eq(rentals.id, rentalId))
+      .returning({ dueAt: rentals.dueAt });
+    await tx.insert(rentalExtensions).values({
+      rentalId,
+      extendedAt: at,
+      extendedBy: staff.id,
+      previousDueAt: rental.dueAt,
+      newDueAt: updated.dueAt,
+      reason: cleanText(extension.reason),
+    });
+    return true;
+  });
+}
+
+export function listExtensions(db: Db, rentalIds: number[]) {
+  return db
+    .select({
+      id: rentalExtensions.id,
+      rentalId: rentalExtensions.rentalId,
+      extendedAt: rentalExtensions.extendedAt,
+      extendedBy: rentalExtensions.extendedBy,
+      extendedByName: staffTable.name,
+      previousDueAt: rentalExtensions.previousDueAt,
+      newDueAt: rentalExtensions.newDueAt,
+      reason: rentalExtensions.reason,
+    })
+    .from(rentalExtensions)
+    .innerJoin(staffTable, eq(staffTable.id, rentalExtensions.extendedBy))
+    .where(inArray(rentalExtensions.rentalId, rentalIds))
+    .orderBy(rentalExtensions.extendedAt, rentalExtensions.id);
+}
+
+export type RentalExtension = Awaited<ReturnType<typeof listExtensions>>[number];

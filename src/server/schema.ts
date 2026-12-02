@@ -90,3 +90,26 @@ export const rentals = pgTable(
     index("rentals_checked_in_idx").on(table.checkedInAt),
   ],
 );
+
+// One row per time a rental's due date was pushed out past the week a rental normally lasts. The
+// rental's own due_at stays the current due date; this table is the record of who moved it and when.
+export const rentalExtensions = pgTable(
+  "rental_extensions",
+  {
+    id: integer().primaryKey().generatedByDefaultAsIdentity(),
+    rentalId: integer("rental_id")
+      .notNull()
+      .references(() => rentals.id),
+    extendedAt: localTimestamp("extended_at").notNull(),
+    extendedBy: integer("extended_by")
+      .notNull()
+      .references(() => staff.id),
+    previousDueAt: localTimestamp("previous_due_at").notNull(),
+    newDueAt: localTimestamp("new_due_at").notNull(),
+    reason: text(),
+  },
+  (table) => [
+    check("rental_extensions_moves_later", sql`${table.newDueAt} > ${table.previousDueAt}`),
+    index("rental_extensions_rental_idx").on(table.rentalId, table.extendedAt),
+  ],
+);

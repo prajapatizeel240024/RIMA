@@ -51,7 +51,10 @@ export function Shop() {
                 <Link to={`/customers/${rental.customerId}`}>{rental.customerName}</Link>
               </td>
               <td>{dayAndTime(rental.checkedOutAt)}</td>
-              <td>{day(rental.dueAt)}</td>
+              <td>
+                {day(rental.dueAt)}
+                {rental.extensionCount > 0 && <span className="muted"> · extended</span>}
+              </td>
               <td>
                 {rental.status === "overdue" && (
                   <span className="badge">

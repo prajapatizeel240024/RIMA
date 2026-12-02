@@ -13,6 +13,7 @@ Make that change. Keep TypeScript and Postgres. `CANDIDATE.md` covers setup and 
 Tallgrass has three shops: Downtown, Northside and Riverbend. All three are open Monday to Saturday from 7 AM to 6 PM and closed on Sunday.
 
 - A rental is due at closing time (6 PM) on its due date. The due date must be a day the shop is open, and a rental lasts 1 to 7 days.
+- A rental that is still out can be extended past that, by up to a week at a time. Each extension is recorded with the staff member who made it and when.
 - A tool checked in after that is charged a late fee: the tool's daily rate for each calendar day after the due date. Sundays count, so a tool due on Saturday and checked in on Monday is charged two days.
 - Staff can only check in or edit rentals at their own shop.
 - There is no sign-in. On the first page you pick a shop and the staff member you are acting as, and Rental Desk remembers the choice in a cookie. API clients name the staff member in a header.
@@ -21,7 +22,7 @@ Screens:
 
 - **Shop**: the tools that are out from your shop, with overdue ones marked, and a check-in button for each.
 - **Check out**: find a customer, then choose a tool and a due date, with an optional PO number and note.
-- **Rental**: one rental, with a form to edit its due date, PO number and note while it is out.
+- **Rental**: one rental, with a form to extend it and a form to edit its due date, PO number and note while it is out, and the record of its extensions.
 - **Customers**: search by name; each customer page shows their rental history and late fees.
 - **Late fees**: late fees per shop per month, as a count and a total.
 
@@ -52,7 +53,7 @@ Then open http://localhost:4300.
 
 ## Database
 
-The database has five tables.
+The database has six tables.
 
 | Table | What it holds |
 | --- | --- |
@@ -61,6 +62,7 @@ The database has five tables.
 | `customers` | Contractors and homeowners. |
 | `tools` | The rental catalogue with each tool's daily rate in cents. Shops stock several of most tools. |
 | `rentals` | One row per tool checked out: who took it, when it is due, an optional PO number (contractors' purchase order reference) and note, and, once it is back, when it was checked in, by whom, and the late fee charged. |
+| `rental_extensions` | One row per extension of a rental: who extended it, when, the due date before and after, and an optional reason. |
 
 All times are local shop time, stored as `timestamp` without time zone. Rental Desk uses the clock and time zone of the machine it runs on.
 
@@ -76,7 +78,7 @@ The shops' database holds their live data and is never rebuilt from the seed. A 
 npm test
 ```
 
-`test/fees.test.ts` covers the late fee rule.
+`test/fees.test.ts` covers the late fee rule and `test/extensions.test.ts` the due date and extension rules.
 
 `npm run typecheck` checks the types.
 

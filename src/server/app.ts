@@ -1,4 +1,4 @@
-import { addDays } from "date-fns";
+import { addDays, max } from "date-fns";
 import { Hono } from "hono";
 import { getCookie, setCookie } from "hono/cookie";
 import { createMiddleware } from "hono/factory";
@@ -12,11 +12,15 @@ import {
   MAX_RENTAL_DAYS,
   type Rental,
   RentalError,
+  type RentalExtension,
   checkIn,
   checkOut,
   defaultDueDate,
   editRental,
+  extendRental,
   findRental,
+  lastExtensionDate,
+  listExtensions,
   listOutRentals,
   rentalStatus,
 } from "./rentals";
@@ -55,10 +59,27 @@ function customerRentalView(rental: CustomerRental) {
   };
 }
 
-async function findRentalView(rentalId: number, now: Date) {
+function extensionView(extension: RentalExtension) {
+  return {
+    ...extension,
+    extendedAt: toTimestamp(extension.extendedAt),
+    previousDueAt: toTimestamp(extension.previousDueAt),
+    newDueAt: toTimestamp(extension.newDueAt),
+  };
+}
+
+// The rental page: the rental, its extensions, and the days an extension may move the due date to.
+async function rentalPage(rentalId: number, now: Date) {
   const rental = await findRental(db, rentalId);
   if (!rental) throw new RentalError("not_found", "No such rental.");
-  return rentalView(rental, now);
+  const extensions = await listExtensions(db, [rentalId]);
+  return {
+    rental: rentalView(rental, now),
+    extensions: extensions.map(extensionView),
+    defaultExtensionDate: toDateValue(defaultDueDate(max([rental.dueAt, now]))),
+    firstExtensionDate: toDateValue(addDays(rental.dueAt, 1)),
+    lastExtensionDate: toDateValue(lastExtensionDate(rental.dueAt, now)),
+  };
 }
 
 async function findKnownCustomer(customerId: number) {
@@ -68,6 +89,8 @@ async function findKnownCustomer(customerId: number) {
 }
 
 export type RentalView = ReturnType<typeof rentalView>;
+export type RentalExtensionView = ReturnType<typeof extensionView>;
+export type RentalPage = Awaited<ReturnType<typeof rentalPage>>;
 export type CustomerRentalView = ReturnType<typeof customerRentalView>;
 
 const sessionBody = z.object({ staffId: z.number().int() });
@@ -81,6 +104,8 @@ const checkOutBody = z.object({
 });
 
 const editBody = z.object({ dueDate: z.string(), poNumber: z.string(), note: z.string() });
+
+const extendBody = z.object({ dueDate: z.string(), reason: z.string() });
 
 export const app = new Hono<Env>()
   .onError(onError)
@@ -126,17 +151,22 @@ export const app = new Hono<Env>()
     return c.json({ id }, 201);
   })
   .get(`/rentals/:id${ID}`, async (c) => {
-    return c.json({ rental: await findRentalView(Number(c.req.param("id")), c.get("now")) });
+    return c.json(await rentalPage(Number(c.req.param("id")), c.get("now")));
   })
   .put(`/rentals/:id${ID}`, validate("json", editBody), async (c) => {
     const rentalId = Number(c.req.param("id"));
     await editRental(db, c.get("staff"), rentalId, c.req.valid("json"));
-    return c.json({ rental: await findRentalView(rentalId, c.get("now")) });
+    return c.json(await rentalPage(rentalId, c.get("now")));
+  })
+  .post(`/rentals/:id${ID}/extend`, validate("json", extendBody), async (c) => {
+    const rentalId = Number(c.req.param("id"));
+    await extendRental(db, c.get("staff"), rentalId, c.req.valid("json"), c.get("now"));
+    return c.json(await rentalPage(rentalId, c.get("now")));
   })
   .post(`/rentals/:id${ID}/check-in`, async (c) => {
     const rentalId = Number(c.req.param("id"));
     await checkIn(db, c.get("staff"), rentalId, c.get("now"));
-    return c.json({ rental: await findRentalView(rentalId, c.get("now")) });
+    return c.json(await rentalPage(rentalId, c.get("now")));
   })
   .get("/reports/late-fees", async (c) => {
     return c.json({ shops: await listShops(db), rows: await lateFeesByShopAndMonth(db) });

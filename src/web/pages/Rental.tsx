@@ -1,12 +1,10 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { type FormEvent, useState } from "react";
 import { Link, useLocation, useParams } from "react-router";
-import type { RentalView } from "../../server/app";
+import type { RentalExtensionView, RentalPage, RentalView } from "../../server/app";
 import { Problem, Title, useStaff } from "../Layout";
-import { dayAndTime, money, plural } from "../format";
+import { day, dayAndTime, money, plural } from "../format";
 import { type RequestError, request } from "../request";
-
-type Loaded = { rental: RentalView };
 
 export function Rental() {
   const staff = useStaff();
@@ -14,15 +12,15 @@ export function Rental() {
   const location = useLocation();
   const queryClient = useQueryClient();
   const queryKey = ["rental", id];
-  const loaded = useQuery<Loaded, RequestError>({ queryKey, queryFn: () => request(`/rentals/${id}`) });
-  const change = useMutation<Loaded, RequestError, { method: string; path: string; body?: unknown }>({
+  const loaded = useQuery<RentalPage, RequestError>({ queryKey, queryFn: () => request(`/rentals/${id}`) });
+  const change = useMutation<RentalPage, RequestError, { method: string; path: string; body?: unknown }>({
     mutationFn: ({ method, path, body }) => request(`/rentals/${id}${path}`, { method, body }),
     onSuccess: (data) => queryClient.setQueryData(queryKey, data),
     onError: () => queryClient.invalidateQueries({ queryKey }),
   });
   if (loaded.error) return <Problem error={loaded.error} />;
   if (!loaded.data) return null;
-  const { rental } = loaded.data;
+  const { rental, extensions } = loaded.data;
   const problem = change.error?.message ?? (change.isIdle ? location.state?.problem : undefined);
   const canChange = rental.status !== "returned" && rental.shopId === staff.shopId;
   return (
@@ -50,7 +48,12 @@ export function Rental() {
           {dayAndTime(rental.checkedOutAt)} by {rental.checkedOutByName}
         </dd>
         <dt>Due</dt>
-        <dd>{dayAndTime(rental.dueAt)}</dd>
+        <dd>
+          {dayAndTime(rental.dueAt)}
+          {rental.extensionCount > 0 && (
+            <span className="muted"> · extended {plural(rental.extensionCount, "time")}</span>
+          )}
+        </dd>
         <dt>PO number</dt>
         <dd>{rental.poNumber ?? "None"}</dd>
         <dt>Note</dt>
@@ -66,6 +69,14 @@ export function Rental() {
           </>
         )}
       </dl>
+      {extensions.length > 0 && <Extensions extensions={extensions} />}
+      {canChange && (
+        <ExtendForm
+          key={rental.dueAt}
+          page={loaded.data}
+          onExtend={(body) => change.mutate({ method: "POST", path: "/extend", body })}
+        />
+      )}
       {canChange && (
         <EditForm
           key={`${rental.dueAt} ${rental.poNumber} ${rental.note}`}
@@ -89,6 +100,63 @@ function Notice({ rental }: { rental: RentalView }) {
       Checked in {plural(rental.daysLate, "day")} late. Late fee: <strong>{money(rental.lateFeeCents)}</strong> (
       {plural(rental.daysLate, "day")} at {money(rental.dailyRateCents)} a day).
     </p>
+  );
+}
+
+function Extensions({ extensions }: { extensions: RentalExtensionView[] }) {
+  return (
+    <>
+      <h2>Extensions</h2>
+      <ul>
+        {extensions.map((extension) => (
+          <li key={extension.id}>
+            Due date moved from {day(extension.previousDueAt)} to {day(extension.newDueAt)} by {extension.extendedByName}{" "}
+            on {dayAndTime(extension.extendedAt)}.{extension.reason && <span className="muted"> {extension.reason}</span>}
+          </li>
+        ))}
+      </ul>
+    </>
+  );
+}
+
+type Extend = { dueDate: string; reason: string };
+
+function ExtendForm({ page, onExtend }: { page: RentalPage; onExtend: (extend: Extend) => void }) {
+  const [extend, setExtend] = useState<Extend>({ dueDate: page.defaultExtensionDate, reason: "" });
+  const submit = (event: FormEvent) => {
+    event.preventDefault();
+    onExtend(extend);
+  };
+  return (
+    <>
+      <h2>Extend</h2>
+      <p className="muted">
+        Keep the tool out past {day(page.rental.dueAt)}. An extension adds up to a week; extend again if the customer
+        needs longer.
+      </p>
+      <form className="stacked" onSubmit={submit}>
+        <label>
+          New due date
+          <input
+            type="date"
+            required
+            min={page.firstExtensionDate}
+            max={page.lastExtensionDate}
+            value={extend.dueDate}
+            onChange={(event) => setExtend({ ...extend, dueDate: event.target.value })}
+          />
+        </label>
+        <label>
+          Reason (optional)
+          <input
+            type="text"
+            value={extend.reason}
+            onChange={(event) => setExtend({ ...extend, reason: event.target.value })}
+          />
+        </label>
+        <button>Extend</button>
+      </form>
+    </>
   );
 }
 
