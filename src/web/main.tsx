@@ -3,6 +3,7 @@ import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { BrowserRouter, Route, Routes } from "react-router";
 import { Layout, NotFound } from "./Layout";
+import { Assistant } from "./pages/Assistant";
 import { CheckOut } from "./pages/CheckOut";
 import { Customer } from "./pages/Customer";
 import { Customers } from "./pages/Customers";
@@ -27,6 +28,7 @@ createRoot(document.getElementById("root")!).render(
             <Route path="customers" element={<Customers />} />
             <Route path="customers/:id" element={<Customer />} />
             <Route path="reports/late-fees" element={<LateFees />} />
+            <Route path="assistant" element={<Assistant />} />
             <Route path="*" element={<NotFound />} />
           </Route>
         </Routes>
