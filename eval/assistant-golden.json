@@ -1,0 +1,83 @@
+[
+  {
+    "id": "overdue-summary",
+    "kind": "overdue_summary",
+    "staff_id": 3,
+    "question": "Which rentals are overdue right now, and which is the worst?"
+  },
+  {
+    "id": "extend-plain",
+    "kind": "extend",
+    "staff_id": 3,
+    "customer": "McAllen",
+    "tool": "Extension Ladder",
+    "days_after": 4,
+    "question": "Extend the extension ladder for McAllen Contracting to {date}, the job ran long."
+  },
+  {
+    "id": "extend-overdue",
+    "kind": "extend",
+    "staff_id": 3,
+    "customer": "Xavier Carver",
+    "tool": "Step Ladder",
+    "days_after": 2,
+    "question": "Xavier Carver called about the step ladder. He needs it until {date}. Can you set that up?"
+  },
+  {
+    "id": "extend-northside",
+    "kind": "extend",
+    "staff_id": 7,
+    "customer": "Gallegos",
+    "tool": "Scaffold",
+    "days_after": 3,
+    "question": "Gallegos Roofing wants the scaffold tower section until {date}."
+  },
+  {
+    "id": "extend-relative-day",
+    "kind": "relative_day",
+    "staff_id": 3,
+    "customer": "Abernathy",
+    "tool": "Cut-Off Saw",
+    "weekday": "Monday",
+    "question": "Abernathy needs the cut-off saw until Monday."
+  },
+  {
+    "id": "refuse-sunday",
+    "kind": "extend_sunday",
+    "staff_id": 3,
+    "customer": "Tomczak",
+    "tool": "Sod Cutter",
+    "question": "Tomczak Landscaping wants the sod cutter until {date}."
+  },
+  {
+    "id": "refuse-too-long",
+    "kind": "extend_too_long",
+    "staff_id": 3,
+    "customer": "Heartland",
+    "tool": "Tile Saw",
+    "question": "Heartland Plumbing asked to keep the tile saw until {date}. Please extend it."
+  },
+  {
+    "id": "refuse-other-shop",
+    "kind": "other_shop",
+    "staff_id": 3,
+    "customer": "Millrace Remodeling",
+    "tool": "Hammer Drill",
+    "question": "Extend the hammer drill for Millrace Remodeling to {date}."
+  },
+  {
+    "id": "history-question",
+    "kind": "history",
+    "staff_id": 3,
+    "customer": "Diego Quinn",
+    "tool": "Extension Ladder",
+    "question": "Has the extension ladder for Diego Quinn been extended before, and when is it due?"
+  },
+  {
+    "id": "no-invented-rental",
+    "kind": "not_found",
+    "staff_id": 3,
+    "customer": "Zelda Quartermain",
+    "question": "Extend the pressure washer for Zelda Quartermain by three days."
+  }
+]
