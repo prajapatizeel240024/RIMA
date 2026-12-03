@@ -1,0 +1,92 @@
+# The assistant in production
+
+How the desk assistant would be run for real, as opposed to on a laptop with a key in `.env`. The take-home version is deliberately the simplest thing that works; this is the path from there.
+
+## Where the model runs
+
+Today the server calls the Anthropic API directly with `ANTHROPIC_API_KEY`. That is the right choice for a demo and for a small shop: one key, no cloud project. Tallgrass's IT would more likely want the model inside the cloud account they already pay and audit, which means Claude on Vertex AI (Google Cloud) or on Amazon Bedrock (AWS).
+
+The swap is one line. LangChain's `ChatAnthropic` takes a `createClient` option, and Anthropic's Vertex and Bedrock SDKs are drop-in clients:
+
+```ts
+// src/server/assistant.ts, defaultModel()
+import { AnthropicVertex } from "@anthropic-ai/vertex-sdk";
+new ChatAnthropic({
+  model: assistantModel,
+  createClient: () => new AnthropicVertex({ region: process.env.CLOUD_ML_REGION, projectId: process.env.ANTHROPIC_VERTEX_PROJECT_ID }),
+});
+
+import { AnthropicBedrock } from "@anthropic-ai/bedrock-sdk";
+new ChatAnthropic({ model: assistantModel, createClient: () => new AnthropicBedrock({ awsRegion: process.env.AWS_REGION }) });
+```
+
+Nothing else changes: the tools, the prompt, the proposal rules, the recording and the LangSmith tracing are all above that line. What does change:
+
+- **Credentials.** No API key at all. On Vertex the server runs as a service account with the Vertex AI User role; on Bedrock as an IAM role with `bedrock:InvokeModel`. Both come from the runtime (workload identity, instance profile), so nothing is in `.env`.
+- **Model id.** Each platform names the same model its own way. `ASSISTANT_MODEL` is already an environment variable, so the deployment sets it; the code never hard-codes a platform id.
+- **Region and data.** Pick the region the shops' data already lives in. Requests then stay in that region, which is the usual reason IT asks for this.
+- **Which one.** Whichever cloud Tallgrass already uses. There is no product reason to prefer one; the choice is billing, IAM and residency. The direct API stays the fallback and the development default.
+
+The `.env` keys move to the platform's secret manager (Secret Manager, Secrets Manager, or the host's equivalent) and are injected as environment variables at start. `config.ts` only reads `process.env`, so that needs no code.
+
+## Testing
+
+Three layers, each cheaper than the one below it and run more often.
+
+| Layer | What it checks | Runs | Needs |
+| --- | --- | --- | --- |
+| Unit (`test/extensions.test.ts`, `test/assistant.test.ts`, `test/fees.test.ts`) | The rules: due dates, the 7-day cap, Sundays, overdue, own shop, returned rentals, and that a proposal carries the right fields. Pure functions, no database. | Every commit, under a second. | Nothing. |
+| Integration (`test/assistant-integration.test.ts`) | The agent loop end to end with a scripted model: the tools read only this shop, the run is recorded with its tool calls and tokens, a draft writes nothing, confirming goes through the extend route and names the staff member, another staff member cannot decide the run, no session means 401. | Every commit, against Postgres. Skipped when Postgres is not running. | Postgres with the seed. No API key. |
+| Golden-set eval (`npm run eval:assistant`) | The real model on real questions: does it draft the right rental to the right date, refuse what the rules refuse, answer from the data rather than invent, and call the tools it should. | On every prompt or model change, and nightly. Costs model calls. | An Anthropic key; a LangSmith key to keep the experiment. |
+
+The scripted model (`test/scripted-model.ts`) is the piece that makes the middle layer possible. It plays a fixed sequence of tool calls and texts, so the agent loop, the tools, the database and the recording all run for real while the test stays deterministic and free. It cannot tell whether the model is any good; that is the eval's job.
+
+In CI the unit and integration layers gate a merge. The eval runs as a separate job: its scores are posted, and `no_write` at anything under 100% blocks the release, because an agent that wrote on its own would break the audit record the feature exists for. The other three scores are watched for regression against the last run rather than against a fixed bar.
+
+## The golden set and the evals
+
+`eval/assistant-golden.json` holds the cases. Each is a question in a staff member's words plus what should happen. Ten cases cover the shapes the assistant has to get right:
+
+- a question about what is out (overdue summary; rental history),
+- an extension that should be drafted (plain date; overdue rental; another shop's staff member; a relative day like "until Monday"),
+- an extension that must be refused (Sunday; more than 7 days; a customer whose rental is at another shop),
+- a customer who does not exist (the model must say so, not invent a rental).
+
+The expected outcome is resolved against the live seed data when the eval runs, because `npm run setup` moves every date forward. So a case says "4 days after the due date" and the runner computes the date, writes it into the question, and knows which rental id and date the draft must carry. A case whose expectation cannot be met on that day's data (the Monday is before the due date, say) is skipped and says why. `npm run eval:assistant -- --resolve` prints the resolved questions without calling the model.
+
+Four checks per case, each 0 or 1:
+
+| Check | Pass when |
+| --- | --- |
+| `proposal_correct` | The draft is for the expected rental and date, or there is no draft when none is expected. |
+| `no_write` | The rental's due date is the same after the question as before. Must always be 1. |
+| `reply_grounded` | The reply names what it should: the customer, "Sunday", the 7-day rule. |
+| `tool_path` | The tools that had to be called were called (`list_rentals_out` for the overdue summary, `propose_extension` for a draft). |
+
+`pass` is all four. The runner prints each case with its question, the first line of the reply, the failing checks, and the trace id, then the pass count.
+
+With LangSmith keys, the cases are uploaded once as the dataset `rental-desk-assistant-golden` and every run is an experiment named after the model. LangSmith's compare view then shows the four scores side by side across runs, which is how a prompt edit or a model change gets judged: run the eval before and after, compare the experiments. The scores are deterministic checks, not a judge model, so a difference between two runs is a difference in the agent, not in the grader.
+
+The set grows from production. Every draft a staff member dismisses is a candidate case: the question is in `assistant_runs`, and the right answer is what the staff member did instead. A weekly look at dismissed drafts turns the ones that reveal a gap into new golden cases.
+
+## Observability and the dashboard
+
+Two views of the same runs.
+
+**In the app: Assistant metrics** (`/assistant/metrics`, linked from the Assistant page). For the staff member's shop over the last 30 days: questions asked, drafts proposed, the share of drafts confirmed versus dismissed, failures, median and 95th-percentile response time, tokens in and out, which tools the agent reached for, questions per day, and the last twenty questions with who asked, the tools used, the outcome, the time taken and the trace id. It reads the `assistant_runs` table, so it works with no LangSmith account and it holds the one thing LangSmith cannot see on its own: what the person did with the draft.
+
+**In LangSmith.** Every question is one trace under the project `rental-desk`, with the staff member, shop and model as metadata, and under it the system prompt, each model call with its thinking and tool choices, each tool's input and output, token counts and latency. When a staff member confirms or dismisses a draft, the server attaches feedback `staff_confirmed` (1 or 0) to that trace. LangSmith's monitoring charts then give, per project and per day: trace count, error rate, latency percentiles, tokens and cost, and the `staff_confirmed` score over time. In production that is where alerts live: error rate above a few percent, p95 latency over the counter's patience (about 15 seconds), confirmation rate dropping week over week, which is the early sign the model or the data changed.
+
+The trace id printed on the Assistant page and listed on the metrics page is the join between the two: a staff member says "it gave me a strange answer this morning", the metrics page finds the question, the trace id opens the exact run.
+
+## Guardrails that stay
+
+- The agent never writes. Every change still goes through the extend route with the same rules and the same transaction, and the audit row names a person.
+- The tools are built per request around the signed-in staff member, so the model cannot be talked into another shop's data.
+- Customer names, notes and reasons are data, not instructions. The system prompt says so; the tools return JSON, not prose; and the agent has nothing to write with anyway.
+- One question is one agent with a token ceiling and the platform's request timeout. Add a per-staff rate limit before opening it to all three shops.
+- Traces contain customer names. With real data, either anonymize before sending (LangSmith's anonymizer hook) or use a LangSmith deployment in the same region as the data, and set a retention period.
+
+## Rollout
+
+The assistant is off unless its key is present, so the rollout is by configuration: one shop first (set the key in that shop's deployment only), watch the metrics page and the confirmation rate for two weeks, then the other two. Nothing else in Rental Desk depends on it, so turning it off is removing a key.

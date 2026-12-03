@@ -25,7 +25,8 @@ Screens:
 - **Rental**: one rental, with a form to extend it and a form to edit its due date, PO number and note while it is out, and the record of its extensions.
 - **Customers**: search by name; each customer page shows their rental history and late fees.
 - **Late fees**: late fees per shop per month, as a count and a total.
-- **Assistant**: ask in plain words about the tools out at your shop, or have an extension drafted for you to confirm. Needs an Anthropic API key in `.env` (see `.env.example`); traces go to LangSmith when its key is set too.
+- **Assistant**: ask in plain words about the tools out at your shop, or have an extension drafted for you to confirm or dismiss. Needs an Anthropic API key in `.env` (see `.env.example`); traces go to LangSmith when its key is set too.
+- **Assistant metrics**: how the assistant is doing at your shop over the last 30 days: questions, drafts, how many were confirmed, failures, response times, tokens, and the recent questions with their trace ids.
 
 ## Who uses Rental Desk
 
@@ -54,7 +55,7 @@ Then open http://localhost:4300.
 
 ## Database
 
-The database has six tables.
+The database has seven tables.
 
 | Table | What it holds |
 | --- | --- |
@@ -64,6 +65,7 @@ The database has six tables.
 | `tools` | The rental catalogue with each tool's daily rate in cents. Shops stock several of most tools. |
 | `rentals` | One row per tool checked out: who took it, when it is due, an optional PO number (contractors' purchase order reference) and note, and, once it is back, when it was checked in, by whom, and the late fee charged. |
 | `rental_extensions` | One row per extension of a rental: who extended it, when, the due date before and after, and an optional reason. |
+| `assistant_runs` | One row per question put to the assistant: who asked, the question and reply, the tools it called, tokens and time, the drafted extension if any, and whether the staff member confirmed or dismissed it. |
 
 All times are local shop time, stored as `timestamp` without time zone. Rental Desk uses the clock and time zone of the machine it runs on.
 
@@ -79,7 +81,13 @@ The shops' database holds their live data and is never rebuilt from the seed. A 
 npm test
 ```
 
-`test/fees.test.ts` covers the late fee rule and `test/extensions.test.ts` the due date and extension rules.
+`test/fees.test.ts` covers the late fee rule, `test/extensions.test.ts` the due date and extension rules, and `test/assistant.test.ts` the assistant's proposal rules. `test/assistant-integration.test.ts` runs the assistant's agent loop against the database under a scripted model, with no API key; it is skipped when Postgres is not running.
+
+```
+npm run eval:assistant
+```
+
+Runs the golden set in `eval/assistant-golden.json` against the real model and scores each case. It needs the Anthropic key; with the LangSmith key too, the run is kept as an experiment. `npm run eval:assistant -- --resolve` only prints the questions resolved against the current data. [docs/production.md](docs/production.md) explains the testing layers and how the assistant would run in production.
 
 `npm run typecheck` checks the types.
 
