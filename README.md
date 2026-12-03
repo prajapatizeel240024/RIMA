@@ -26,7 +26,7 @@ Screens:
 - **Customers**: search by name; each customer page shows their rental history and late fees.
 - **Late fees**: late fees per shop per month, as a count and a total.
 - **Assistant**: ask in plain words about the tools out at your shop, or have an extension drafted for you to confirm or dismiss. Needs an Anthropic API key in `.env` (see `.env.example`); traces go to LangSmith when its key is set too.
-- **Assistant metrics**: how the assistant is doing at your shop over the last 30 days: questions, drafts, how many were confirmed, failures, response times, tokens, and the recent questions with their trace ids.
+- **Assistant metrics**: how the assistant is doing at your shop over the last 30 days: questions, drafts, how many were confirmed, failures, response times, tokens, and the recent questions. Each question opens a page with the prompt the model saw, every tool call with its input and output, the reply, and the question drafted as a golden case for the eval.
 
 ## Who uses Rental Desk
 
@@ -67,7 +67,7 @@ The database has seven tables.
 | `tools` | The rental catalogue with each tool's daily rate in cents. Shops stock several of most tools. |
 | `rentals` | One row per tool checked out: who took it, when it is due, an optional PO number (contractors' purchase order reference) and note, and, once it is back, when it was checked in, by whom, and the late fee charged. |
 | `rental_extensions` | One row per extension of a rental: who extended it, when, the due date before and after, and an optional reason. |
-| `assistant_runs` | One row per question put to the assistant: who asked, the question and reply, the tools it called, tokens and time, the drafted extension if any, and whether the staff member confirmed or dismissed it. |
+| `assistant_runs` | One row per question put to the assistant: who asked, the question and reply, the prompt the model saw and each tool call with its input and output, tokens and time, the drafted extension if any, and whether the staff member confirmed or dismissed it. |
 
 All times are local shop time, stored as `timestamp` without time zone. Rental Desk uses the clock and time zone of the machine it runs on.
 

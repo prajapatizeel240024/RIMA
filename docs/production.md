@@ -67,13 +67,23 @@ Four checks per case, each 0 or 1:
 
 With LangSmith keys, the cases are uploaded once as the dataset `rental-desk-assistant-golden` and every run is an experiment named after the model. LangSmith's compare view then shows the four scores side by side across runs, which is how a prompt edit or a model change gets judged: run the eval before and after, compare the experiments. The scores are deterministic checks, not a judge model, so a difference between two runs is a difference in the agent, not in the grader.
 
-The set grows from production. Every draft a staff member dismisses is a candidate case: the question is in `assistant_runs`, and the right answer is what the staff member did instead. A weekly look at dismissed drafts turns the ones that reveal a gap into new golden cases.
+### How a golden case is made
+
+The set grows from production, and the loop is short:
+
+1. **Find the question.** On the metrics page, every recent question is a link. The dismissed drafts and the failed runs are the first place to look: a dismissal means the draft was wrong or unwanted, and the right answer is what the staff member did instead. Open the run.
+2. **Read the source.** The run page shows the prompt the model saw, each tool call with its input and what the tool returned, and the reply. That tells you whether the model misread the question, the tool returned the wrong rows, or the rule was applied wrongly. The LangSmith link on the same page opens the trace with the model's thinking.
+3. **Copy the case.** At the bottom of the run page is the question as a golden case, in the format of `eval/assistant-golden.json`, with the kind, the staff member, and for a draft the customer, the tool and the number of days, already filled in from what the run did. Check them, and for a draft replace the spoken date in the question with `{date}` so the runner can resolve it on any day's data. Paste it into the file.
+4. **Run it alone.** `npm run eval:assistant -- run-123` runs just that case against the real model. If it fails, the fix is a prompt change, a tool change, or a rule change; the whole set then runs before and after so the fix is known not to break the other cases.
+5. **Commit the case with the fix.** The case stays, so the same mistake cannot come back unnoticed.
+
+The first ten cases were written by hand to cover the shapes the assistant must get right; everything after that should come from a real question, because real questions are messier than invented ones.
 
 ## Observability and the dashboard
 
 Two views of the same runs.
 
-**In the app: Assistant metrics** (`/assistant/metrics`, linked from the Assistant page). For the staff member's shop over the last 30 days: questions asked, drafts proposed, the share of drafts confirmed versus dismissed, failures, median and 95th-percentile response time, tokens in and out, which tools the agent reached for, questions per day, and the last twenty questions with who asked, the tools used, the outcome, the time taken and the trace id. It reads the `assistant_runs` table, so it works with no LangSmith account and it holds the one thing LangSmith cannot see on its own: what the person did with the draft.
+**In the app: Assistant metrics** (`/assistant/metrics`, linked from the Assistant page). For the staff member's shop over the last 30 days: questions asked, drafts proposed, the share of drafts confirmed versus dismissed, failures, median and 95th-percentile response time, tokens in and out, which tools the agent reached for, questions per day, and the last twenty questions with who asked, the tools used, the outcome, the time taken and the trace id. Each question opens the run page (`/assistant/runs/:id`): the system prompt the model saw, every tool call with its input and output in order, the reply, the decision on the draft, the link to the trace, and the question drafted as a golden case. It reads the `assistant_runs` table, so it works with no LangSmith account and it holds the one thing LangSmith cannot see on its own: what the person did with the draft.
 
 **In LangSmith.** Every question is one trace under the project `rental-desk`, with the staff member, shop and model as metadata, and under it the system prompt, each model call with its thinking and tool choices, each tool's input and output, token counts and latency. When a staff member confirms or dismisses a draft, the server attaches feedback `staff_confirmed` (1 or 0) to that trace. LangSmith's monitoring charts then give, per project and per day: trace count, error rate, latency percentiles, tokens and cost, and the `staff_confirmed` score over time. In production that is where alerts live: error rate above a few percent, p95 latency over the counter's patience (about 15 seconds), confirmation rate dropping week over week, which is the early sign the model or the data changed.
 
