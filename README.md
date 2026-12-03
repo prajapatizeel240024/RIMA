@@ -47,6 +47,8 @@ npm run dev
 
 Then open http://localhost:4300.
 
+Or let `deploy.sh` do all of that in one go. `./deploy.sh` starts Postgres (Docker when it is installed, otherwise a local Postgres 16 cluster it creates in `~/rental-desk-pgdata`), installs dependencies, seeds or migrates the database, runs the typecheck, the tests and the production build, and serves the built app at http://localhost:4301. `./deploy.sh dev` does the same but with live reload on port 4300 and without the checks; `./deploy.sh check` runs only the checks; `./deploy.sh setup` reseeds; `./deploy.sh eval` runs the golden set; `./deploy.sh stop` stops the Postgres it started. `./deploy.sh help` lists them.
+
 `npm run dev` runs the screens on port 4300 and the server on port 4301, and restarts them when a file changes. The server is in `src/server` and uses Hono. The screens are in `src/web` and use React and Vite; they load and save through the server's routes under `/app`.
 
 `docker compose up -d` starts Postgres 16 on port 54329.
