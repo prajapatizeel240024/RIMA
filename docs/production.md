@@ -80,6 +80,8 @@ The set grows from production, and the loop is short:
 
 The first ten cases were written by hand to cover the shapes the assistant must get right; everything after that should come from a real question, because real questions are messier than invented ones.
 
+**The loop, once round.** The first evening the Golden set page was up, a run scored 9 of 10: on "refuse-sunday" the agent said Sunday was not allowed and then drafted Monday anyway. The earlier run that day had refused and only suggested days. The prompt said to "offer the nearest allowed day", and that time the model read "offer" as "draft it". The fix was one sentence: when the date breaks a rule, do not call `propose_extension`, name the nearest allowed days, and only ever draft the date that was asked for. The rerun scored 10 of 10, and the two runs sit side by side on the page, `assistant-claude-opus-5-5-39ac7dc3` against `assistant-claude-opus-5-5-78e23465`, with the one cell that changed in green.
+
 ## Observability and the dashboard
 
 Two views of the same runs.
