@@ -1,0 +1,56 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="680" height="400" viewBox="0 0 680 400" font-family="system-ui, -apple-system, 'Segoe UI', sans-serif">
+  <title>rental_extensions schema</title>
+  <rect width="680" height="400" fill="#ffffff"/>
+  <text x="340" y="30" text-anchor="middle" font-size="16" font-weight="600" fill="#1f2933">One audit row per extension</text>
+
+  <g>
+    <rect x="30" y="60" width="200" height="190" rx="8" fill="#F1EFE8" stroke="#5F5E5A"/>
+    <rect x="30" y="60" width="200" height="30" rx="8" fill="#D3D1C7" stroke="#5F5E5A"/>
+    <text x="130" y="80" text-anchor="middle" font-size="14" font-weight="600" fill="#2C2C2A">rentals</text>
+    <text x="42" y="112" font-size="12" fill="#2C2C2A">id  PK</text>
+    <text x="42" y="132" font-size="12" fill="#2C2C2A">shop_id  FK</text>
+    <text x="42" y="152" font-size="12" fill="#2C2C2A">checked_out_at</text>
+    <text x="42" y="172" font-size="12" font-weight="600" fill="#2C2C2A">due_at   (current, unchanged)</text>
+    <text x="42" y="192" font-size="12" fill="#2C2C2A">checked_in_at</text>
+    <text x="42" y="212" font-size="12" fill="#2C2C2A">late_fee_cents</text>
+    <text x="42" y="232" font-size="12" fill="#5F5E5A">…</text>
+  </g>
+
+  <g>
+    <rect x="240" y="60" width="210" height="210" rx="8" fill="#E1F5EE" stroke="#0F6E56"/>
+    <rect x="240" y="60" width="210" height="30" rx="8" fill="#9FE1CB" stroke="#0F6E56"/>
+    <text x="345" y="80" text-anchor="middle" font-size="14" font-weight="600" fill="#04342C">rental_extensions</text>
+    <text x="252" y="112" font-size="12" fill="#04342C">id  PK</text>
+    <text x="252" y="132" font-size="12" fill="#04342C">rental_id  FK → rentals</text>
+    <text x="252" y="152" font-size="12" fill="#04342C">extended_at</text>
+    <text x="252" y="172" font-size="12" fill="#04342C">extended_by  FK → staff</text>
+    <text x="252" y="192" font-size="12" fill="#04342C">previous_due_at</text>
+    <text x="252" y="212" font-size="12" fill="#04342C">new_due_at</text>
+    <text x="252" y="232" font-size="12" fill="#04342C">reason  (optional)</text>
+    <text x="252" y="256" font-size="11" fill="#0F6E56">check: new_due_at &gt; previous_due_at</text>
+  </g>
+
+  <g>
+    <rect x="460" y="60" width="190" height="110" rx="8" fill="#F1EFE8" stroke="#5F5E5A"/>
+    <rect x="460" y="60" width="190" height="30" rx="8" fill="#D3D1C7" stroke="#5F5E5A"/>
+    <text x="555" y="80" text-anchor="middle" font-size="14" font-weight="600" fill="#2C2C2A">staff</text>
+    <text x="472" y="112" font-size="12" fill="#2C2C2A">id  PK</text>
+    <text x="472" y="132" font-size="12" fill="#2C2C2A">name</text>
+    <text x="472" y="152" font-size="12" fill="#2C2C2A">shop_id  FK</text>
+  </g>
+
+  <line x1="230" y1="300" x2="130" y2="300" stroke="#5F5E5A" stroke-width="1.2"/>
+  <line x1="130" y1="250" x2="130" y2="300" stroke="#5F5E5A" stroke-width="1.2"/>
+  <line x1="230" y1="300" x2="345" y2="300" stroke="#5F5E5A" stroke-width="1.2"/>
+  <line x1="345" y1="270" x2="345" y2="300" stroke="#5F5E5A" stroke-width="1.2"/>
+  <path d="M345 270 L339 282 M345 270 L351 282 M339 282 L351 282" fill="none" stroke="#5F5E5A" stroke-width="1.2"/>
+  <text x="190" y="318" text-anchor="middle" font-size="12" fill="#1f2933">one rental, many extensions</text>
+
+  <line x1="555" y1="170" x2="555" y2="340" stroke="#5F5E5A" stroke-width="1.2"/>
+  <line x1="555" y1="340" x2="400" y2="340" stroke="#5F5E5A" stroke-width="1.2"/>
+  <line x1="400" y1="270" x2="400" y2="340" stroke="#5F5E5A" stroke-width="1.2"/>
+  <path d="M400 270 L394 282 M400 270 L406 282 M394 282 L406 282" fill="none" stroke="#5F5E5A" stroke-width="1.2"/>
+  <text x="480" y="358" text-anchor="middle" font-size="12" fill="#1f2933">one staff member records many</text>
+
+  <text x="340" y="388" text-anchor="middle" font-size="12" fill="#677684">rentals.due_at is the one current due date; the extensions table is the history, not a second source of truth.</text>
+</svg>
