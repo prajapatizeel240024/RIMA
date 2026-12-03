@@ -89,12 +89,31 @@ Two views of the same runs.
 
 The trace id printed on the Assistant page and listed on the metrics page is the join between the two: a staff member says "it gave me a strange answer this morning", the metrics page finds the question, the trace id opens the exact run.
 
+## The follow-up agent
+
+The second agent runs without a person asking. That changes two things: it needs a schedule, and it needs a stricter line on what it may do on its own.
+
+**Schedule.** `npm run followups:draft` drafts for every shop once and exits. In production it is one cron line, before opening time, so the drafts are waiting when the first staff member signs in:
+
+```
+30 6 * * 1-6  cd /srv/rental-desk && npm run followups:draft >> /var/log/rental-desk/followups.log 2>&1
+```
+
+The run is idempotent: a customer gets at most one draft per `FOLLOW_UP_EVERY_DAYS` (default 3) and none while one is waiting, so a second run in a day, or the button on the Follow-ups page, drafts nothing new. The cadence is the business rule "chase every three days until the tools are back", and it is one setting.
+
+**What it may do on its own.** Read the shop's overdue rentals, the customer's rental history and the follow-ups already sent, and write a draft. Nothing else. It cannot send, cannot extend, cannot touch a rental. Approval is a click by a named staff member, who can edit the text first, and what was sent is what is recorded. A customer with no email on file gets a draft the staff member can read out over the phone, and the Approve button is off.
+
+**Sending.** One provider (Resend) behind `RESEND_API_KEY` and `FOLLOW_UP_EMAIL_FROM`. Without them an approved email goes to the server log and the row says `sent_via = log`, so the whole flow runs in development and in the tests with no network. For production: a sending domain with SPF and DKIM set up at the provider, a reply-to that reaches the shop, and the provider's bounce and complaint webhooks writing back to the row, so a bounced address shows on the page instead of being chased again.
+
+**Judging it.** Every draft is a trace (`rental_desk_follow_up`) with the customer, shop and tool count as metadata, and the staff decision reaches it as `staff_approved` (1 or 0). The metrics page shows drafted, approved-and-sent, skipped and failed for the shop. A skipped draft is the signal: it is either a bad email or a customer who should not have been written to, and both are worth a golden case. The follow-up agent has no golden set yet; the first ten cases should be the first ten skips, with the staff member's reason recorded when they skip. That is the next change to this feature.
+
 ## Guardrails that stay
 
 - The agent never writes. Every change still goes through the extend route with the same rules and the same transaction, and the audit row names a person.
 - The tools are built per request around the signed-in staff member, so the model cannot be talked into another shop's data.
 - Customer names, notes and reasons are data, not instructions. The system prompt says so; the tools return JSON, not prose; and the agent has nothing to write with anyway.
 - One question is one agent with a token ceiling and the platform's request timeout. Add a per-staff rate limit before opening it to all three shops.
+- The follow-up agent never sends. If a future change lets it, the rule should be an allowlist of customers who opted in, a daily cap per shop, and a staff member's name on the cap.
 - Traces contain customer names. With real data, either anonymize before sending (LangSmith's anonymizer hook) or use a LangSmith deployment in the same region as the data, and set a retention period.
 
 ## Rollout

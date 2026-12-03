@@ -26,6 +26,7 @@ Screens:
 - **Customers**: search by name; each customer page shows their rental history and late fees.
 - **Late fees**: late fees per shop per month, as a count and a total.
 - **Assistant**: ask in plain words about the tools out at your shop, or have an extension drafted for you to confirm or dismiss. Needs an Anthropic API key in `.env` (see `.env.example`); traces go to LangSmith when its key is set too.
+- **Follow-ups**: the emails the follow-up agent drafted for customers with overdue tools, waiting for a staff member to approve, edit or skip. Approving sends; nothing else does. Also a button to run the agent now.
 - **Assistant metrics**: how the assistant is doing at your shop over the last 30 days: questions, drafts, how many were confirmed, failures, response times, tokens, and the recent questions. Each question opens a page with the prompt the model saw, every tool call with its input and output, the reply, and the question drafted as a golden case for the eval.
 
 ## Who uses Rental Desk
@@ -49,6 +50,8 @@ Then open http://localhost:4300.
 
 Or let `deploy.sh` do all of that in one go. `./deploy.sh` starts Postgres (Docker when it is installed, otherwise a local Postgres 16 cluster it creates in `~/rental-desk-pgdata`), installs dependencies, seeds or migrates the database, runs the typecheck, the tests and the production build, and serves the built app at http://localhost:4301. `./deploy.sh dev` does the same but with live reload on port 4300 and without the checks; `./deploy.sh check` runs only the checks; `./deploy.sh setup` reseeds; `./deploy.sh eval` runs the golden set; `./deploy.sh stop` stops the Postgres it started. `./deploy.sh help` lists them.
 
+`npm run followups:draft` runs the follow-up agent for every shop once; in production it runs from cron each morning. The drafts wait on each shop's Follow-ups page. Without `RESEND_API_KEY` and `FOLLOW_UP_EMAIL_FROM` in `.env`, an approved email goes to the server log instead of a mailbox; the seed customers all have example.com addresses so nothing can reach a real inbox by accident.
+
 `npm run dev` runs the screens on port 4300 and the server on port 4301, and restarts them when a file changes. The server is in `src/server` and uses Hono. The screens are in `src/web` and use React and Vite; they load and save through the server's routes under `/app`.
 
 `docker compose up -d` starts Postgres 16 on port 54329.
@@ -57,7 +60,7 @@ Or let `deploy.sh` do all of that in one go. `./deploy.sh` starts Postgres (Dock
 
 ## Database
 
-The database has seven tables.
+The database has eight tables.
 
 | Table | What it holds |
 | --- | --- |
@@ -67,6 +70,7 @@ The database has seven tables.
 | `tools` | The rental catalogue with each tool's daily rate in cents. Shops stock several of most tools. |
 | `rentals` | One row per tool checked out: who took it, when it is due, an optional PO number (contractors' purchase order reference) and note, and, once it is back, when it was checked in, by whom, and the late fee charged. |
 | `rental_extensions` | One row per extension of a rental: who extended it, when, the due date before and after, and an optional reason. |
+| `follow_ups` | One row per follow-up email the agent drafted for a customer with overdue tools: the draft, the prompt and tool calls behind it, and whether a staff member sent, edited or skipped it. |
 | `assistant_runs` | One row per question put to the assistant: who asked, the question and reply, the prompt the model saw and each tool call with its input and output, tokens and time, the drafted extension if any, and whether the staff member confirmed or dismissed it. |
 
 All times are local shop time, stored as `timestamp` without time zone. Rental Desk uses the clock and time zone of the machine it runs on.
