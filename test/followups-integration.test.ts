@@ -133,9 +133,11 @@ describe.skipIf(!databaseReachable)("the follow-up agent against the database", 
     expect(twice.status).toBe(409);
 
     if (second) {
-      await decideFollowUp(db, me, second.id, { decision: "skipped" }, now);
+      await decideFollowUp(db, me, second.id, { decision: "skipped", reason: "  They called this morning.  " }, now);
       const [skipped] = await db.select().from(followUps).where(eq(followUps.id, second.id));
-      expect(skipped).toMatchObject({ status: "skipped", decidedBy: me.id, sentVia: null });
+      expect(skipped).toMatchObject({ status: "skipped", decidedBy: me.id, sentVia: null, skipReason: "They called this morning." });
+      const page = await listFollowUps(db, me.shopId, now);
+      expect(page.recent.find((row) => row.id === second.id)?.skipReason).toBe("They called this morning.");
     }
 
     const after = await listFollowUps(db, me.shopId, now);

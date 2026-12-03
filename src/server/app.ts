@@ -118,6 +118,7 @@ const decisionBody = z.object({
   decision: z.enum(["approved", "skipped"]),
   subject: z.string().max(200).optional(),
   body: z.string().max(4000).optional(),
+  reason: z.string().max(500).optional(),
 });
 
 export const app = new Hono<Env>()

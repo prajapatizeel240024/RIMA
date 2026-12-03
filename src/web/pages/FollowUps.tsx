@@ -79,6 +79,7 @@ export function FollowUps() {
               <th>Tools</th>
               <th>Subject</th>
               <th>Outcome</th>
+              <th>Why skipped</th>
             </tr>
           </thead>
           <tbody>
@@ -101,6 +102,7 @@ export function FollowUps() {
                   )}
                   {followUp.error && <span className="late"> · {followUp.error}</span>}
                 </td>
+                <td className="muted">{followUp.skipReason ?? (followUp.status === "skipped" ? "no reason given" : "")}</td>
               </tr>
             ))}
           </tbody>
@@ -114,9 +116,11 @@ function Draft({ followUp, canSend }: { followUp: FollowUpView; canSend: boolean
   const queryClient = useQueryClient();
   const [subject, setSubject] = useState(followUp.subject);
   const [body, setBody] = useState(followUp.body);
+  const [skipping, setSkipping] = useState(false);
+  const [reason, setReason] = useState("");
   const decide = useMutation<unknown, RequestError, "approved" | "skipped">({
     mutationFn: (decision) =>
-      request(`/follow-ups/${followUp.id}/decision`, { method: "POST", body: { decision, subject, body } }),
+      request(`/follow-ups/${followUp.id}/decision`, { method: "POST", body: { decision, subject, body, reason } }),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ["follow-ups"] }),
   });
   return (
@@ -148,14 +152,36 @@ function Draft({ followUp, canSend }: { followUp: FollowUpView; canSend: boolean
         Email
         <textarea rows={10} value={body} onChange={(event) => setBody(event.target.value)} />
       </label>
-      <p>
-        <button onClick={() => decide.mutate("approved")} disabled={decide.isPending || !followUp.toEmail}>
-          {canSend ? "Approve and send" : "Approve (goes to the log)"}
-        </button>{" "}
-        <button type="button" className="secondary" onClick={() => decide.mutate("skipped")} disabled={decide.isPending}>
-          Skip
-        </button>
-      </p>
+      {skipping ? (
+        <div className="skip">
+          <label>
+            Why skip it? A sentence is enough; the skipped drafts are how the agent gets better.
+            <input
+              autoFocus
+              value={reason}
+              placeholder="Too firm for a first reminder / they already called / wrong amount"
+              onChange={(event) => setReason(event.target.value)}
+            />
+          </label>
+          <p>
+            <button type="button" className="secondary" onClick={() => decide.mutate("skipped")} disabled={decide.isPending}>
+              Skip this draft
+            </button>{" "}
+            <button type="button" className="secondary" onClick={() => setSkipping(false)} disabled={decide.isPending}>
+              Back
+            </button>
+          </p>
+        </div>
+      ) : (
+        <p>
+          <button onClick={() => decide.mutate("approved")} disabled={decide.isPending || !followUp.toEmail}>
+            {canSend ? "Approve and send" : "Approve (goes to the log)"}
+          </button>{" "}
+          <button type="button" className="secondary" onClick={() => setSkipping(true)} disabled={decide.isPending}>
+            Skip…
+          </button>
+        </p>
+      )}
       {decide.error && <p className="notice late">{decide.error.message}</p>}
       <details>
         <summary className="muted">

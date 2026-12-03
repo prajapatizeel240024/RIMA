@@ -1,0 +1,32 @@
+[
+  {
+    "id": "first-reminder-one-tool",
+    "kind": "one_tool",
+    "shop_id": 1,
+    "note": "A customer with one overdue tool and no earlier reminder: the plain case."
+  },
+  {
+    "id": "first-reminder-several-tools",
+    "kind": "several_tools",
+    "shop_id": 1,
+    "note": "A customer with two or more overdue tools: every tool, date and amount must be in the email."
+  },
+  {
+    "id": "longest-overdue",
+    "kind": "longest_overdue",
+    "shop_id": 1,
+    "note": "The customer furthest past due at the shop: the day count and the amount must be right, and the tone still civil."
+  },
+  {
+    "id": "repeat-reminder",
+    "kind": "repeat",
+    "shop_id": 1,
+    "note": "A customer who was already written to four days ago and did not respond: the email must say so, once, and stay polite."
+  },
+  {
+    "id": "other-shop-same-customer",
+    "kind": "one_tool",
+    "shop_id": 2,
+    "note": "The same checks at Northside, so a prompt change is judged on more than one shop's data."
+  }
+]

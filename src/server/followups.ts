@@ -234,6 +234,26 @@ async function draftForCustomer(db: Db, shop: Shop, candidate: Candidate, now: D
   return run();
 }
 
+// Draft for one customer at a shop regardless of the follow-up window: the eval uses this to put the agent
+// in front of a chosen customer. Returns the follow-up's id, or null when the customer has nothing overdue there.
+export async function draftFollowUpFor(db: Db, shopId: number, customerId: number, now: Date, model?: BaseChatModel): Promise<number | null> {
+  const shop = (await listShops(db)).find((candidate) => candidate.id === shopId);
+  const [customer] = await db.select().from(customers).where(eq(customers.id, customerId));
+  if (!shop || !customer) return null;
+  const overdue = (await listOutRentals(db, shopId)).filter((rental) => rental.customerId === customerId && rental.dueAt < now);
+  if (overdue.length === 0) return null;
+  return draftForCustomer(db, shop, { customer, rentals: overdue }, now, model);
+}
+
+// The facts the agent is given about a customer, so the eval can check the draft against them.
+export async function followUpFacts(db: Db, shopId: number, customerId: number, now: Date) {
+  const overdue = (await listOutRentals(db, shopId)).filter((rental) => rental.customerId === customerId && rental.dueAt < now);
+  return overdue.map((rental) => {
+    const late = daysLate(rental.dueAt, now);
+    return { toolName: rental.toolName, dueDay: spokenDay(rental.dueAt), daysLate: late, lateSoFar: money(late * rental.dailyRateCents) };
+  });
+}
+
 // Draft follow-ups for one shop, or for every shop when none is given. Safe to run as often as you like:
 // a customer gets at most one draft per follow-up window, and never a second while one is waiting.
 export async function draftFollowUps(db: Db, now: Date, options: DraftOptions = {}): Promise<DraftReport> {
@@ -279,6 +299,7 @@ export async function listFollowUps(db: Db, shopId: number, now: Date) {
       decidedByName: decidedBy.name,
       decidedAt: followUps.decidedAt,
       sentVia: followUps.sentVia,
+      skipReason: followUps.skipReason,
       error: followUps.error,
     })
     .from(followUps)
@@ -320,6 +341,8 @@ export interface Decision {
   // The staff member may edit the draft before approving it; what is sent is what is recorded.
   subject?: string;
   body?: string;
+  // On a skip: why, in the staff member's words. Optional, but the golden set is built from these.
+  reason?: string;
 }
 
 // A staff member's decision on a draft. Approving sends the email (through the provider, or to the log
@@ -333,8 +356,9 @@ export async function decideFollowUp(db: Db, staff: Staff, followUpId: number, d
   if (!row) throw new RentalError("not_found", "No such follow-up at this shop.");
   if (row.status !== "drafted") throw new RentalError("already_decided", "This follow-up has already been decided.");
 
+  const reason = (decision.reason ?? "").trim() || null;
   if (decision.decision === "skipped") {
-    await db.update(followUps).set({ status: "skipped", decidedBy: staff.id, decidedAt: now }).where(eq(followUps.id, row.id));
+    await db.update(followUps).set({ status: "skipped", decidedBy: staff.id, decidedAt: now, skipReason: reason }).where(eq(followUps.id, row.id));
   } else {
     if (!row.toEmail) throw new RentalError("no_email", "This customer has no email address on file. Call them instead, and skip the draft.");
     const subject = (decision.subject ?? row.subject).trim();
@@ -354,7 +378,8 @@ export async function decideFollowUp(db: Db, staff: Staff, followUpId: number, d
       .where(eq(followUps.id, row.id));
   }
   if (row.traceId && langsmithEnabled) {
-    void sendFeedback(row.traceId, "staff_approved", decision.decision === "approved" ? 1 : 0, `${staff.name} ${decision.decision} the follow-up email`);
+    const comment = `${staff.name} ${decision.decision} the follow-up email${reason ? `: ${reason}` : ""}`;
+    void sendFeedback(row.traceId, "staff_approved", decision.decision === "approved" ? 1 : 0, comment);
   }
 }
 

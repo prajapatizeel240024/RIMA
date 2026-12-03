@@ -184,6 +184,8 @@ export const followUps = pgTable(
     decidedBy: integer("decided_by").references(() => staff.id),
     decidedAt: localTimestamp("decided_at"),
     sentVia: text("sent_via"),
+    // Why a staff member skipped it, in their words. Skips are where the golden cases come from.
+    skipReason: text("skip_reason"),
     error: text(),
   },
   (table) => [
