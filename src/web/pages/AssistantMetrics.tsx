@@ -1,6 +1,9 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "react-router";
-import type { AssistantMetrics as Metrics } from "../../server/assistant";
+import type { AssistantMetrics as AssistantNumbers } from "../../server/assistant";
+import type { FollowUpMetrics } from "../../server/followups";
+
+type Metrics = AssistantNumbers & { followUps: FollowUpMetrics };
 import { Problem, Title, useStaff } from "../Layout";
 import { day, dayAndTime, plural } from "../format";
 import { type RequestError, request } from "../request";
@@ -29,7 +32,7 @@ export function AssistantMetrics() {
   });
   if (metrics.error) return <Problem error={metrics.error} />;
   if (!metrics.data) return null;
-  const { totals, toolUse, byDay, recent } = metrics.data;
+  const { totals, toolUse, byDay, recent, followUps } = metrics.data;
   const busiest = Math.max(1, ...byDay.map((row) => row.questions));
   const tools = Object.entries(toolUse).sort((a, b) => b[1] - a[1]);
   return (
@@ -48,6 +51,18 @@ export function AssistantMetrics() {
         <Stat label="Failed" value={String(totals.failed)} note={percent(totals.failed, totals.questions) + " of questions"} />
         <Stat label="Median time" value={seconds(totals.medianMs)} note={`95th percentile ${seconds(totals.p95Ms)}`} />
         <Stat label="Tokens" value={`${totals.inputTokens.toLocaleString()} in`} note={`${totals.outputTokens.toLocaleString()} out`} />
+      </div>
+
+      <h2>Follow-up emails</h2>
+      <p className="muted">
+        Drafted by the follow-up agent for customers with overdue tools, and what staff did with them.{" "}
+        <Link to="/follow-ups">Open the queue</Link>
+      </p>
+      <div className="stats">
+        <Stat label="Drafted" value={String(followUps.drafted)} note="last 30 days" />
+        <Stat label="Approved and sent" value={percent(followUps.sent, followUps.sent + followUps.skipped)} note={`${followUps.sent} sent, ${followUps.skipped} skipped`} />
+        <Stat label="Waiting" value={String(followUps.pending)} note="for a decision" />
+        <Stat label="Failed" value={String(followUps.failed)} note="no draft produced" />
       </div>
 
       <h2>Questions per day</h2>

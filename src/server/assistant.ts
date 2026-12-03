@@ -186,12 +186,12 @@ function systemPrompt(staff: Staff, now: Date): string {
   ].join("\n");
 }
 
-function defaultModel(): BaseChatModel {
+export function defaultModel(): BaseChatModel {
   return new ChatAnthropic({ model: assistantModel, maxTokens: 4096, thinking: { type: "adaptive" } });
 }
 
 // Each tool call the model made, paired with what the tool answered, in the order they happened.
-function collectSteps(messages: BaseMessage[]): AssistantStep[] {
+export function collectSteps(messages: BaseMessage[]): AssistantStep[] {
   const steps: AssistantStep[] = [];
   const byCallId = new Map<string, AssistantStep>();
   for (const item of messages) {
@@ -308,24 +308,21 @@ export async function recordOutcome(
   if (!run) throw new RentalError("not_found", "No such assistant run.");
   if (!run.proposalRentalId) return;
   await db.update(assistantRuns).set({ outcome, outcomeAt: now }).where(eq(assistantRuns.id, run.id));
-  if (run.traceId && langsmithEnabled) await sendFeedback(run.traceId, outcome, staff);
+  if (run.traceId && langsmithEnabled) {
+    void sendFeedback(run.traceId, "staff_confirmed", outcome === "confirmed" ? 1 : 0, `${staff.name} ${outcome} the drafted extension`);
+  }
 }
 
-async function sendFeedback(traceId: string, outcome: "confirmed" | "dismissed", staff: Staff): Promise<void> {
+// A staff member's decision, attached to the trace in LangSmith as a score. Feedback is a nice-to-have on top
+// of the record in Postgres: it is sent after the request is answered, and the staff member's click never
+// waits on it or fails because of it.
+export async function sendFeedback(traceId: string, key: string, score: 0 | 1, comment: string): Promise<void> {
   try {
     const client = new Client();
     const trace = await client.readRun(traceId);
     if (!trace.session_id) return;
-    await client.createFeedback({
-      runId: traceId,
-      sessionId: trace.session_id,
-      key: "staff_confirmed",
-      score: outcome === "confirmed" ? 1 : 0,
-      comment: `${staff.name} ${outcome} the drafted extension`,
-      feedbackSourceType: "app",
-    });
+    await client.createFeedback({ runId: traceId, sessionId: trace.session_id, key, score, comment, feedbackSourceType: "app" });
   } catch (error) {
-    // Feedback is a nice-to-have on top of the record in Postgres; the staff member's click must not fail on it.
     console.error("Could not send feedback to LangSmith:", error);
   }
 }

@@ -20,7 +20,10 @@ export type RentalErrorCode =
   | "already_returned"
   | "invalid_due_date"
   | "unknown_customer"
-  | "unknown_tool";
+  | "unknown_tool"
+  | "already_decided"
+  | "no_email"
+  | "send_failed";
 
 export class RentalError extends Error {
   constructor(
@@ -316,3 +319,8 @@ export function listExtensions(db: Db, rentalIds: number[]) {
 }
 
 export type RentalExtension = Awaited<ReturnType<typeof listExtensions>>[number];
+
+export function findRentals(db: Db, ids: number[]): Promise<Rental[]> {
+  if (ids.length === 0) return Promise.resolve([]);
+  return selectRentals(db).where(inArray(rentals.id, ids)).orderBy(rentals.dueAt, rentals.id);
+}

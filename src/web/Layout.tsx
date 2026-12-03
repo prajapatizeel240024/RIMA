@@ -23,6 +23,7 @@ export function Layout() {
               <Link to="/customers">Customers</Link>
               <Link to="/reports/late-fees">Late fees</Link>
               <Link to="/assistant">Assistant</Link>
+              <Link to="/follow-ups">Follow-ups</Link>
             </nav>
             <span className="acting-as">
               Acting as {staff.name} · <Link to="/">Switch</Link>

@@ -152,3 +152,42 @@ export const assistantRuns = pgTable(
   },
   (table) => [index("assistant_runs_shop_idx").on(table.shopId, table.askedAt)],
 );
+
+// One row per follow-up email drafted for a customer with overdue tools at a shop: the draft, where it came
+// from (the prompt and the tool calls), and what a staff member did with it. Nothing is sent until a staff
+// member approves it, so the record of a sent email names a person.
+export const followUps = pgTable(
+  "follow_ups",
+  {
+    id: integer().primaryKey().generatedByDefaultAsIdentity(),
+    shopId: integer("shop_id")
+      .notNull()
+      .references(() => shops.id),
+    customerId: integer("customer_id")
+      .notNull()
+      .references(() => customers.id),
+    rentalIds: jsonb("rental_ids").$type<number[]>().notNull(),
+    draftedAt: localTimestamp("drafted_at").notNull(),
+    model: text().notNull(),
+    toEmail: text("to_email"),
+    subject: text().notNull(),
+    body: text().notNull(),
+    prompt: text().notNull(),
+    steps: jsonb().$type<AssistantStep[]>().notNull(),
+    traceId: text("trace_id"),
+    durationMs: integer("duration_ms").notNull(),
+    inputTokens: integer("input_tokens"),
+    outputTokens: integer("output_tokens"),
+    // drafted: waiting for a staff member. sent: approved and sent. skipped: a staff member said no.
+    // failed: the model did not produce a draft.
+    status: text({ enum: ["drafted", "sent", "skipped", "failed"] }).notNull(),
+    decidedBy: integer("decided_by").references(() => staff.id),
+    decidedAt: localTimestamp("decided_at"),
+    sentVia: text("sent_via"),
+    error: text(),
+  },
+  (table) => [
+    index("follow_ups_shop_idx").on(table.shopId, table.draftedAt),
+    index("follow_ups_customer_idx").on(table.customerId, table.draftedAt),
+  ],
+);

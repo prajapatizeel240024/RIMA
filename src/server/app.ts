@@ -9,6 +9,7 @@ import { type CustomerRental, findCustomer, listCustomerRentals, searchCustomers
 import { toDateValue, toTimestamp } from "./dates";
 import { db } from "./db";
 import { daysLate } from "./fees";
+import { decideFollowUp, draftFollowUps, followUpMetrics, listFollowUps } from "./followups";
 import { type Env, ID, errorBody, onError, validate } from "./http";
 import {
   MAX_RENTAL_DAYS,
@@ -113,6 +114,12 @@ const assistantBody = z.object({ message: z.string().trim().min(1).max(1000) });
 
 const outcomeBody = z.object({ outcome: z.enum(["confirmed", "dismissed"]) });
 
+const decisionBody = z.object({
+  decision: z.enum(["approved", "skipped"]),
+  subject: z.string().max(200).optional(),
+  body: z.string().max(4000).optional(),
+});
+
 export const app = new Hono<Env>()
   .onError(onError)
   .get("/staff", async (c) => {
@@ -186,7 +193,21 @@ export const app = new Hono<Env>()
     return c.json({ ok: true });
   })
   .get("/assistant/metrics", async (c) => {
-    return c.json(await assistantMetrics(db, c.get("staff").shopId, c.get("now")));
+    const { shopId } = c.get("staff");
+    return c.json({ ...(await assistantMetrics(db, shopId, c.get("now"))), followUps: await followUpMetrics(db, shopId, c.get("now")) });
+  })
+  .get("/follow-ups", async (c) => {
+    return c.json(await listFollowUps(db, c.get("staff").shopId, c.get("now")));
+  })
+  .post("/follow-ups/draft", async (c) => {
+    if (!assistantEnabled) {
+      return c.json(errorBody("assistant_off", "The follow-up agent is not set up on this server. Add ANTHROPIC_API_KEY to .env."), 503);
+    }
+    return c.json(await draftFollowUps(db, c.get("now"), { shopId: c.get("staff").shopId }));
+  })
+  .post(`/follow-ups/:id${ID}/decision`, validate("json", decisionBody), async (c) => {
+    await decideFollowUp(db, c.get("staff"), Number(c.req.param("id")), c.req.valid("json"), c.get("now"));
+    return c.json({ ok: true });
   })
   .get(`/assistant/runs/:id${ID}`, async (c) => {
     return c.json(await assistantRun(db, c.get("staff").shopId, Number(c.req.param("id"))));

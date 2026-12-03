@@ -19,13 +19,16 @@ export function validate<Target extends keyof ValidationTargets, Schema extends 
   });
 }
 
-const STATUS_BY_CODE: Record<RentalErrorCode, 404 | 409 | 422> = {
+const STATUS_BY_CODE: Record<RentalErrorCode, 404 | 409 | 422 | 502> = {
   not_found: 404,
   already_returned: 409,
+  already_decided: 409,
   wrong_shop: 422,
   invalid_due_date: 422,
   unknown_customer: 422,
   unknown_tool: 422,
+  no_email: 422,
+  send_failed: 502,
 };
 
 export function onError(error: Error, c: Context) {

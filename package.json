@@ -16,7 +16,8 @@
     "test": "vitest run",
     "eval:assistant": "tsx scripts/eval-assistant.ts",
     "typecheck": "tsc --noEmit",
-    "generate": "drizzle-kit generate"
+    "generate": "drizzle-kit generate",
+    "followups:draft": "tsx scripts/draft-followups.ts"
   },
   "dependencies": {
     "@hono/node-server": "^2.1.11",
