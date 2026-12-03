@@ -15,6 +15,13 @@
       "when": 1796237202599,
       "tag": "0001_rental_extensions",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1796315706450,
+      "tag": "0002_assistant_runs",
+      "breakpoints": true
     }
   ]
 }

@@ -1,6 +1,6 @@
 import { format, parseISO } from "date-fns";
 import { sql } from "drizzle-orm";
-import { check, customType, index, integer, pgTable, text, time } from "drizzle-orm/pg-core";
+import { check, customType, index, integer, jsonb, pgTable, text, time } from "drizzle-orm/pg-core";
 
 // Drizzle's own timestamp type reads a value without a time zone as UTC. These columns hold local shop
 // time, so they are read and written in the time zone of the machine.
@@ -112,4 +112,34 @@ export const rentalExtensions = pgTable(
     check("rental_extensions_moves_later", sql`${table.newDueAt} > ${table.previousDueAt}`),
     index("rental_extensions_rental_idx").on(table.rentalId, table.extendedAt),
   ],
+);
+
+// One row per question put to the desk assistant: what was asked, what came back, what it cost, and what the
+// staff member did with a drafted extension. The metrics page reads this; LangSmith holds the full trace.
+export const assistantRuns = pgTable(
+  "assistant_runs",
+  {
+    id: integer().primaryKey().generatedByDefaultAsIdentity(),
+    askedAt: localTimestamp("asked_at").notNull(),
+    staffId: integer("staff_id")
+      .notNull()
+      .references(() => staff.id),
+    shopId: integer("shop_id")
+      .notNull()
+      .references(() => shops.id),
+    model: text().notNull(),
+    question: text().notNull(),
+    reply: text().notNull(),
+    toolCalls: jsonb("tool_calls").$type<string[]>().notNull(),
+    proposalRentalId: integer("proposal_rental_id").references(() => rentals.id),
+    proposalDueAt: localTimestamp("proposal_due_at"),
+    outcome: text({ enum: ["answered", "proposed", "confirmed", "dismissed", "failed"] }).notNull(),
+    outcomeAt: localTimestamp("outcome_at"),
+    durationMs: integer("duration_ms").notNull(),
+    inputTokens: integer("input_tokens"),
+    outputTokens: integer("output_tokens"),
+    traceId: text("trace_id"),
+    error: text(),
+  },
+  (table) => [index("assistant_runs_shop_idx").on(table.shopId, table.askedAt)],
 );

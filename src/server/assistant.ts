@@ -1,14 +1,20 @@
 import { ChatAnthropic } from "@langchain/anthropic";
+import type { BaseChatModel } from "@langchain/core/language_models/chat_models";
+import { isAIMessage } from "@langchain/core/messages";
 import { tool } from "@langchain/core/tools";
+import { setHours, subDays } from "date-fns";
+import { and, desc, eq, gte } from "drizzle-orm";
 import { createAgent } from "langchain";
+import { Client } from "langsmith";
 import { getCurrentRunTree, traceable } from "langsmith/traceable";
 import { z } from "zod";
-import { assistantModel } from "./config";
-import { toDateValue, toTimestamp } from "./dates";
+import { assistantModel, langsmithEnabled } from "./config";
+import { parseDate, toDateValue, toTimestamp } from "./dates";
 import type { Db } from "./db";
 import { daysLate } from "./fees";
 import {
   type Rental,
+  RentalError,
   extensionProblem,
   findRental,
   lastExtensionDate,
@@ -16,6 +22,7 @@ import {
   listOutRentals,
   rentalStatus,
 } from "./rentals";
+import { assistantRuns, staff as staffTable } from "./schema";
 import type { Staff } from "./shops";
 
 // The desk assistant answers questions about the rentals out at the staff member's shop and drafts
@@ -32,10 +39,18 @@ export interface ExtensionProposal {
 }
 
 export interface AssistantAnswer {
+  runId: number;
   reply: string;
   proposal: ExtensionProposal | null;
   traceId: string | null;
 }
+
+export interface AssistantOptions {
+  // Tests pass a scripted model so the tools and the recording run without an API key.
+  model?: BaseChatModel;
+}
+
+export type AssistantOutcome = (typeof assistantRuns.$inferSelect)["outcome"];
 
 // The part of proposing that has no database in it, so the rules can be tested on their own.
 export function buildProposal(
@@ -171,19 +186,78 @@ function systemPrompt(staff: Staff, now: Date): string {
   ].join("\n");
 }
 
-export async function askAssistant(db: Db, staff: Staff, message: string, now: Date): Promise<AssistantAnswer> {
+function defaultModel(): BaseChatModel {
+  return new ChatAnthropic({ model: assistantModel, maxTokens: 4096, thinking: { type: "adaptive" } });
+}
+
+type RunRecord = Omit<typeof assistantRuns.$inferInsert, "id">;
+
+async function recordRun(db: Db, record: RunRecord): Promise<number> {
+  const [row] = await db.insert(assistantRuns).values(record).returning({ id: assistantRuns.id });
+  return row.id;
+}
+
+export async function askAssistant(
+  db: Db,
+  staff: Staff,
+  message: string,
+  now: Date,
+  options: AssistantOptions = {},
+): Promise<AssistantAnswer> {
   const run = traceable(
     async (question: string): Promise<AssistantAnswer> => {
+      const started = performance.now();
       const proposals: ExtensionProposal[] = [];
+      const base: Omit<RunRecord, "reply" | "toolCalls" | "outcome" | "durationMs"> = {
+        askedAt: now,
+        staffId: staff.id,
+        shopId: staff.shopId,
+        model: options.model ? options.model._llmType() : assistantModel,
+        question,
+        traceId: getCurrentRunTree()?.trace_id ?? null,
+      };
       const agent = createAgent({
-        model: new ChatAnthropic({ model: assistantModel, maxTokens: 4096, thinking: { type: "adaptive" } }),
+        model: options.model ?? defaultModel(),
         tools: buildTools(db, staff, now, proposals),
         systemPrompt: systemPrompt(staff, now),
       });
-      const result = await agent.invoke({ messages: [{ role: "user", content: question }] });
-      const last = result.messages.at(-1);
-      const reply = last ? last.text : "";
-      return { reply, proposal: proposals.at(-1) ?? null, traceId: getCurrentRunTree()?.trace_id ?? null };
+      try {
+        const result = await agent.invoke({ messages: [{ role: "user", content: question }] });
+        const toolCalls: string[] = [];
+        let inputTokens = 0;
+        let outputTokens = 0;
+        for (const item of result.messages) {
+          if (!isAIMessage(item)) continue;
+          for (const call of item.tool_calls ?? []) toolCalls.push(call.name);
+          inputTokens += item.usage_metadata?.input_tokens ?? 0;
+          outputTokens += item.usage_metadata?.output_tokens ?? 0;
+        }
+        const last = result.messages.at(-1);
+        const reply = last ? last.text : "";
+        const proposal = proposals.at(-1) ?? null;
+        const runId = await recordRun(db, {
+          ...base,
+          reply,
+          toolCalls,
+          proposalRentalId: proposal?.rentalId ?? null,
+          proposalDueAt: proposal ? setHours(parseDate(proposal.newDueDate)!, 18) : null,
+          outcome: proposal ? "proposed" : "answered",
+          durationMs: Math.round(performance.now() - started),
+          inputTokens,
+          outputTokens,
+        });
+        return { runId, reply, proposal, traceId: base.traceId ?? null };
+      } catch (error) {
+        await recordRun(db, {
+          ...base,
+          reply: "",
+          toolCalls: [],
+          outcome: "failed",
+          durationMs: Math.round(performance.now() - started),
+          error: error instanceof Error ? error.message : String(error),
+        });
+        throw error;
+      }
     },
     {
       name: "rental_desk_assistant",
@@ -193,3 +267,108 @@ export async function askAssistant(db: Db, staff: Staff, message: string, now: D
   );
   return run(message);
 }
+
+// What the staff member did with a drafted extension. The decision is written next to the run, and when
+// LangSmith is on it is also attached to the trace as feedback, so the dashboards there can show how often
+// a draft was good enough to confirm.
+export async function recordOutcome(
+  db: Db,
+  staff: Staff,
+  runId: number,
+  outcome: "confirmed" | "dismissed",
+  now: Date,
+): Promise<void> {
+  const [run] = await db
+    .select({ id: assistantRuns.id, traceId: assistantRuns.traceId, proposalRentalId: assistantRuns.proposalRentalId })
+    .from(assistantRuns)
+    .where(and(eq(assistantRuns.id, runId), eq(assistantRuns.staffId, staff.id)));
+  if (!run) throw new RentalError("not_found", "No such assistant run.");
+  if (!run.proposalRentalId) return;
+  await db.update(assistantRuns).set({ outcome, outcomeAt: now }).where(eq(assistantRuns.id, run.id));
+  if (run.traceId && langsmithEnabled) await sendFeedback(run.traceId, outcome, staff);
+}
+
+async function sendFeedback(traceId: string, outcome: "confirmed" | "dismissed", staff: Staff): Promise<void> {
+  try {
+    const client = new Client();
+    const trace = await client.readRun(traceId);
+    if (!trace.session_id) return;
+    await client.createFeedback({
+      runId: traceId,
+      sessionId: trace.session_id,
+      key: "staff_confirmed",
+      score: outcome === "confirmed" ? 1 : 0,
+      comment: `${staff.name} ${outcome} the drafted extension`,
+      feedbackSourceType: "app",
+    });
+  } catch (error) {
+    // Feedback is a nice-to-have on top of the record in Postgres; the staff member's click must not fail on it.
+    console.error("Could not send feedback to LangSmith:", error);
+  }
+}
+
+// The numbers behind the Assistant metrics page, for one shop over the last 30 days.
+export async function assistantMetrics(db: Db, shopId: number, now: Date) {
+  const since = subDays(now, 30);
+  const rows = await db
+    .select({
+      id: assistantRuns.id,
+      askedAt: assistantRuns.askedAt,
+      staffName: staffTable.name,
+      model: assistantRuns.model,
+      question: assistantRuns.question,
+      reply: assistantRuns.reply,
+      toolCalls: assistantRuns.toolCalls,
+      proposalRentalId: assistantRuns.proposalRentalId,
+      outcome: assistantRuns.outcome,
+      durationMs: assistantRuns.durationMs,
+      inputTokens: assistantRuns.inputTokens,
+      outputTokens: assistantRuns.outputTokens,
+      traceId: assistantRuns.traceId,
+      error: assistantRuns.error,
+    })
+    .from(assistantRuns)
+    .innerJoin(staffTable, eq(staffTable.id, assistantRuns.staffId))
+    .where(and(eq(assistantRuns.shopId, shopId), gte(assistantRuns.askedAt, since)))
+    .orderBy(desc(assistantRuns.askedAt), desc(assistantRuns.id));
+
+  const count = (outcomes: AssistantOutcome[]) => rows.filter((row) => outcomes.includes(row.outcome)).length;
+  const durations = rows.map((row) => row.durationMs).sort((a, b) => a - b);
+  const percentile = (p: number) => (durations.length === 0 ? 0 : durations[Math.min(durations.length - 1, Math.floor(p * durations.length))]);
+  const toolUse: Record<string, number> = {};
+  for (const row of rows) for (const name of row.toolCalls) toolUse[name] = (toolUse[name] ?? 0) + 1;
+
+  const byDay = [];
+  for (let back = 13; back >= 0; back--) {
+    const day = toDateValue(subDays(now, back));
+    const onDay = rows.filter((row) => toDateValue(row.askedAt) === day);
+    byDay.push({
+      day,
+      questions: onDay.length,
+      proposals: onDay.filter((row) => row.proposalRentalId !== null).length,
+      confirmed: onDay.filter((row) => row.outcome === "confirmed").length,
+      failed: onDay.filter((row) => row.outcome === "failed").length,
+    });
+  }
+
+  return {
+    since: toTimestamp(since),
+    totals: {
+      questions: rows.length,
+      proposed: count(["proposed", "confirmed", "dismissed"]),
+      confirmed: count(["confirmed"]),
+      dismissed: count(["dismissed"]),
+      undecided: count(["proposed"]),
+      failed: count(["failed"]),
+      medianMs: percentile(0.5),
+      p95Ms: percentile(0.95),
+      inputTokens: rows.reduce((sum, row) => sum + (row.inputTokens ?? 0), 0),
+      outputTokens: rows.reduce((sum, row) => sum + (row.outputTokens ?? 0), 0),
+    },
+    toolUse,
+    byDay,
+    recent: rows.slice(0, 20).map((row) => ({ ...row, askedAt: toTimestamp(row.askedAt) })),
+  };
+}
+
+export type AssistantMetrics = Awaited<ReturnType<typeof assistantMetrics>>;

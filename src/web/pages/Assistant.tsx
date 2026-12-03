@@ -28,7 +28,7 @@ export function Assistant() {
       <h1>Assistant</h1>
       <p className="muted">
         Ask about the tools out from {staff.shopName}, or ask it to draft an extension. It only suggests: nothing changes
-        until you confirm.
+        until you confirm. <Link to="/assistant/metrics">How it is doing</Link>
       </p>
       {!status.data.enabled && (
         <p className="notice late">The assistant is not set up on this server. Add ANTHROPIC_API_KEY to .env and restart.</p>
@@ -50,7 +50,7 @@ export function Assistant() {
         <>
           <h2>Answer</h2>
           <p style={{ whiteSpace: "pre-wrap" }}>{ask.data.reply}</p>
-          {ask.data.proposal && <Proposal key={ask.data.proposal.rentalId + ask.data.proposal.newDueDate} proposal={ask.data.proposal} />}
+          {ask.data.proposal && <Proposal key={ask.data.runId} runId={ask.data.runId} proposal={ask.data.proposal} />}
           {ask.data.traceId && (
             <p className="muted">
               Trace {ask.data.traceId} recorded in LangSmith.
@@ -62,14 +62,24 @@ export function Assistant() {
   );
 }
 
-function Proposal({ proposal }: { proposal: ExtensionProposal }) {
+function Proposal({ runId, proposal }: { runId: number; proposal: ExtensionProposal }) {
+  const [dismissed, setDismissed] = useState(false);
+  const outcome = useMutation<unknown, RequestError, "confirmed" | "dismissed">({
+    mutationFn: (decision) => request(`/assistant/runs/${runId}/outcome`, { method: "POST", body: { outcome: decision } }),
+  });
   const extend = useMutation<unknown, RequestError>({
     mutationFn: () =>
       request(`/rentals/${proposal.rentalId}/extend`, {
         method: "POST",
         body: { dueDate: proposal.newDueDate, reason: proposal.reason ?? "" },
       }),
+    onSuccess: () => outcome.mutate("confirmed"),
   });
+  const dismiss = () => {
+    setDismissed(true);
+    outcome.mutate("dismissed");
+  };
+  if (dismissed) return <p className="muted">Draft dismissed.</p>;
   return (
     <div className="notice">
       <p>
@@ -85,6 +95,9 @@ function Proposal({ proposal }: { proposal: ExtensionProposal }) {
         <p>
           <button onClick={() => extend.mutate()} disabled={extend.isPending}>
             Confirm and extend
+          </button>{" "}
+          <button type="button" className="secondary" onClick={dismiss} disabled={extend.isPending}>
+            Dismiss
           </button>{" "}
           <Link to={`/rentals/${proposal.rentalId}`}>Open the rental first</Link>
         </p>
