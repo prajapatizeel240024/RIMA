@@ -24,7 +24,7 @@ Rental Desk is the counter system for Tallgrass Tool Rental's three shops: staff
                                                     │
                                               LangSmith (traces, feedback, datasets, experiments)
                                                                                    │
-                                                                      Resend (email, only on approval)
+                                                                 Gmail or Resend (email, only on approval)
 ```
 
 | Piece | Where | What it does |
@@ -34,7 +34,7 @@ Rental Desk is the counter system for Tallgrass Tool Rental's three shops: staff
 | Rules | `src/server/rentals.ts` | Check-out, check-in, edit, extend: the due-date rules, the 7-day limits, no Sundays, late days waived on extension. Pure functions where possible. |
 | Desk assistant | `src/server/assistant.ts` | A LangChain agent with four read-only tools over the staff member's shop. Drafts extensions; records every run; sends feedback. |
 | Follow-up agent | `src/server/followups.ts` | A LangChain agent with three tools per customer. Drafts emails; the window rule; decisions; sending. |
-| Mail | `src/server/mail.ts` | One provider behind two settings; the log when unset. |
+| Mail | `src/server/mail.ts` | Gmail (SMTP, App Password) or Resend behind a few settings; the log when unset; a redirect address for trying it out. |
 | Database | `src/server/schema.ts`, `db/migrations` | Eight tables, Drizzle, numbered SQL migrations. |
 | Evals | `eval/`, `scripts/eval-*.ts` | Two golden sets, two runners, one pure grader with a unit test. |
 | Tests | `test/` | Unit tests for the rules and the grader; integration tests for both agents under a scripted model. |
@@ -48,7 +48,7 @@ The three tables that changed or arrived with this work. The other five (shops, 
 | --- | --- | --- |
 | `rental_extensions` | extension of a rental | `rental_id`, `extended_by` (staff), `extended_at`, `previous_due_at`, `new_due_at`, `reason`. The due date itself stays on `rentals`; this table is the history, append-only, with a check that each extension moves the date later. |
 | `assistant_runs` | question put to the desk assistant | who, when, shop, model, `question`, `reply`, `prompt` (the system prompt the model saw), `steps` (each tool call with input and output), `tool_calls`, the drafted rental and date if any, `outcome` (answered, proposed, confirmed, dismissed, failed), `outcome_at`, time, tokens, `trace_id`, `error`. |
-| `follow_ups` | email drafted for a customer with overdue tools at a shop | customer, shop, `rental_ids`, when, model, `to_email`, `subject`, `body`, `prompt`, `steps`, `status` (drafted, sent, skipped, failed), `decided_by`, `decided_at`, `sent_via` (resend or log), `skip_reason`, time, tokens, `trace_id`, `error`. |
+| `follow_ups` | email drafted for a customer with overdue tools at a shop | customer, shop, `rental_ids`, when, model, `to_email`, `subject`, `body`, `prompt`, `steps`, `status` (drafted, sent, skipped, failed), `decided_by`, `decided_at`, `sent_via` (gmail, resend or log), `skip_reason`, time, tokens, `trace_id`, `error`. |
 
 Both agent tables keep the prompt and every tool step, so "why did it say that?" is answered from the app's own record, without LangSmith.
 
@@ -78,7 +78,7 @@ The feature the shops asked for, with no agent involved.
 1. Each morning `npm run followups:draft` runs (cron in production), or a staff member presses "Draft follow-ups now" for their shop.
 2. For each shop, the agent finds customers with overdue tools and leaves out any written to within the last `FOLLOW_UP_EVERY_DAYS` (default 3) or with a draft still waiting.
 3. For each remaining customer it builds a fresh agent: the system prompt carries the shop, hours, the rules and the tone; the user message carries the facts (each tool, due date written out, days late, daily rate, late so far, how far an extension may reach). The tools are `customer_history`, `previous_follow_ups` and `draft_email`.
-4. The draft waits on the Follow-ups page with the subject and body editable. Approve sends it, through Resend when configured and to the server log when not, and records who and when. Skip asks why in a sentence and records that. Both reach LangSmith as `staff_approved` 1 or 0, with the reason as the comment. A customer with no email on file gets a draft to read out by phone; Approve is off.
+4. The draft waits on the Follow-ups page with the subject and body editable. Approve sends it, through Gmail or Resend when one is configured and to the server log when not, and records who and when. Skip asks why in a sentence and records that. Both reach LangSmith as `staff_approved` 1 or 0, with the reason as the comment. A customer with no email on file gets a draft to read out by phone; Approve is off.
 5. The metrics page shows drafted, approved-and-sent, waiting, failed. The skipped drafts, with their reasons, are the source of new golden cases.
 
 ## How the agents are judged
@@ -108,7 +108,7 @@ Two views of the same runs. In the app, the metrics page reads the two tables an
 
 ## Running it
 
-`./deploy.sh` brings up Postgres (Docker, or a local cluster it creates), installs, seeds or migrates, runs the checks and serves the app; `./deploy.sh dev` for live reload; `check`, `setup`, `eval`, `stop`. Keys live in `.env`, never committed: `ANTHROPIC_API_KEY` turns the agents on, `LANGSMITH_API_KEY` with `LANGSMITH_TRACING=true` turns tracing on, `RESEND_API_KEY` with `FOLLOW_UP_EMAIL_FROM` turns real sending on. Without a key, the part it unlocks is off and the rest of Rental Desk is unchanged. Moving the model to Vertex AI or Bedrock is one constructor swap, described in [production.md](production.md#where-the-model-runs).
+`./deploy.sh` brings up Postgres (Docker, or a local cluster it creates), installs, seeds or migrates, runs the checks and serves the app; `./deploy.sh dev` for live reload; `check`, `setup`, `eval`, `stop`. Keys live in `.env`, never committed: `ANTHROPIC_API_KEY` turns the agents on, `LANGSMITH_API_KEY` with `LANGSMITH_TRACING=true` turns tracing on, `GMAIL_USER` with `GMAIL_APP_PASSWORD` (or Resend's two settings) turns real sending on, and `MAIL_REDIRECT_TO` points every email at one address while trying it out. Without a key, the part it unlocks is off and the rest of Rental Desk is unchanged. Moving the model to Vertex AI or Bedrock is one constructor swap, described in [production.md](production.md#where-the-model-runs).
 
 ## What was built, in order
 

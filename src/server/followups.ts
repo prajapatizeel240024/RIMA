@@ -7,11 +7,11 @@ import { createAgent } from "langchain";
 import { getCurrentRunTree, traceable } from "langsmith/traceable";
 import { z } from "zod";
 import { collectSteps, defaultModel, sendFeedback } from "./assistant";
-import { assistantModel, followUpEveryDays, langsmithEnabled } from "./config";
+import { assistantModel, followUpEveryDays, langsmithEnabled, mailRedirectTo } from "./config";
 import { toDateValue, toTimestamp } from "./dates";
 import type { Db } from "./db";
 import { daysLate } from "./fees";
-import { mailConfigured, sendMail } from "./mail";
+import { mailConfigured, mailProvider, sendMail } from "./mail";
 import { type Rental, RentalError, findRentals, lastExtensionDate, listOutRentals } from "./rentals";
 import { type AssistantStep, customers, followUps, rentals, staff as staffTable } from "./schema";
 import { type Shop, type Staff, listShops } from "./shops";
@@ -328,6 +328,8 @@ export async function listFollowUps(db: Db, shopId: number, now: Date) {
   return {
     everyDays: followUpEveryDays,
     canSend: mailConfigured,
+    mailProvider,
+    mailRedirectTo,
     pending: rows.filter((row) => row.status === "drafted").map(view),
     recent: rows.filter((row) => row.status !== "drafted").map(view),
   };

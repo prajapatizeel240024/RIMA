@@ -26,7 +26,7 @@ export function FollowUps() {
   });
   if (list.error) return <Problem error={list.error} />;
   if (!list.data) return null;
-  const { everyDays, canSend, pending, recent } = list.data;
+  const { everyDays, canSend, mailProvider, mailRedirectTo, pending, recent } = list.data;
   return (
     <>
       <Title>Follow-ups</Title>
@@ -39,7 +39,13 @@ export function FollowUps() {
       {!canSend && (
         <p className="notice">
           No mail provider is set up on this server, so an approved email is written to the server log instead of
-          being sent. Add RESEND_API_KEY and FOLLOW_UP_EMAIL_FROM to .env to send for real.
+          being sent. Add GMAIL_USER and GMAIL_APP_PASSWORD to .env to send through Gmail (see .env.example).
+        </p>
+      )}
+      {canSend && (
+        <p className="notice">
+          Approved emails are sent through {mailProvider === "gmail" ? "Gmail" : "Resend"}.
+          {mailRedirectTo && <> Test mode: every one goes to {mailRedirectTo} instead of the customer, with a first line saying who it was for.</>}
         </p>
       )}
       <p>
@@ -98,6 +104,7 @@ export function FollowUps() {
                       {" "}
                       by {followUp.decidedByName}
                       {followUp.sentVia === "log" && ", to the log"}
+                      {followUp.sentVia === "gmail" && ", through Gmail"}
                     </span>
                   )}
                   {followUp.error && <span className="late"> · {followUp.error}</span>}

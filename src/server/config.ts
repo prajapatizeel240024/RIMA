@@ -12,11 +12,17 @@ export const langsmithEnabled = process.env.LANGSMITH_TRACING === "true" && Bool
 export const assistantModel = process.env.ASSISTANT_MODEL || "claude-opus-5-5";
 
 // Follow-ups: a customer with overdue tools is written to at most once every this many days, and only once a
-// staff member approves the draft. Emails go out through Resend when its key and a sender address are set;
-// otherwise an approved email is written to the server log instead, so the flow can be tried without a provider.
+// staff member approves the draft. Emails go out through Gmail when GMAIL_USER and GMAIL_APP_PASSWORD are set
+// (an App Password from the Google account, not the account password), or through Resend when its key and a
+// sender address are set; otherwise an approved email is written to the server log instead, so the flow can be
+// tried without a provider. MAIL_REDIRECT_TO sends every email to that one address, for trying it out: the seed
+// customers have made-up addresses.
 export const followUpEveryDays = Math.max(1, Number(process.env.FOLLOW_UP_EVERY_DAYS) || 3);
+export const gmailUser = process.env.GMAIL_USER || null;
+export const gmailAppPassword = process.env.GMAIL_APP_PASSWORD || null;
 export const mailFrom = process.env.FOLLOW_UP_EMAIL_FROM || null;
 export const resendApiKey = process.env.RESEND_API_KEY || null;
+export const mailRedirectTo = process.env.MAIL_REDIRECT_TO || null;
 
 export const port = 4301;
 
