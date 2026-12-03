@@ -38,6 +38,7 @@ Three layers, each cheaper than the one below it and run more often.
 | Unit (`test/extensions.test.ts`, `test/assistant.test.ts`, `test/fees.test.ts`) | The rules: due dates, the 7-day cap, Sundays, overdue, own shop, returned rentals, and that a proposal carries the right fields. Pure functions, no database. | Every commit, under a second. | Nothing. |
 | Integration (`test/assistant-integration.test.ts`) | The agent loop end to end with a scripted model: the tools read only this shop, the run is recorded with its tool calls and tokens, a draft writes nothing, confirming goes through the extend route and names the staff member, another staff member cannot decide the run, no session means 401. | Every commit, against Postgres. Skipped when Postgres is not running. | Postgres with the seed. No API key. |
 | Golden-set eval (`npm run eval:assistant`) | The real model on real questions: does it draft the right rental to the right date, refuse what the rules refuse, answer from the data rather than invent, and call the tools it should. | On every prompt or model change, and nightly. Costs model calls. | An Anthropic key; a LangSmith key to keep the experiment. |
+| Follow-up eval (`npm run eval:followups`) | The real model drafting for chosen kinds of customer: every tool, amount and day count in the email checked against the facts, dates written out, plain text, short, civil, a repeat reminder that says it is one. | Same. | Same. |
 
 The scripted model (`test/scripted-model.ts`) is the piece that makes the middle layer possible. It plays a fixed sequence of tool calls and texts, so the agent loop, the tools, the database and the recording all run for real while the test stays deterministic and free. It cannot tell whether the model is any good; that is the eval's job.
 
@@ -105,7 +106,25 @@ The run is idempotent: a customer gets at most one draft per `FOLLOW_UP_EVERY_DA
 
 **Sending.** One provider (Resend) behind `RESEND_API_KEY` and `FOLLOW_UP_EMAIL_FROM`. Without them an approved email goes to the server log and the row says `sent_via = log`, so the whole flow runs in development and in the tests with no network. For production: a sending domain with SPF and DKIM set up at the provider, a reply-to that reaches the shop, and the provider's bounce and complaint webhooks writing back to the row, so a bounced address shows on the page instead of being chased again.
 
-**Judging it.** Every draft is a trace (`rental_desk_follow_up`) with the customer, shop and tool count as metadata, and the staff decision reaches it as `staff_approved` (1 or 0). The metrics page shows drafted, approved-and-sent, skipped and failed for the shop. A skipped draft is the signal: it is either a bad email or a customer who should not have been written to, and both are worth a golden case. The follow-up agent has no golden set yet; the first ten cases should be the first ten skips, with the staff member's reason recorded when they skip. That is the next change to this feature.
+**Judging it.** Every draft is a trace (`rental_desk_follow_up`) with the customer, shop and tool count as metadata, and the staff decision reaches it as `staff_approved` (1 or 0), with the skip reason as the comment. The metrics page shows drafted, approved-and-sent, skipped and failed for the shop.
+
+The golden set is `eval/followup-golden.json` and the grader is `eval/followup-checks.ts`, pure functions with their own unit test. A case names a kind of customer rather than a customer, because `npm run setup` moves the dates: one overdue tool, several, the longest overdue, a repeat reminder (the runner places an earlier sent follow-up four days back, then checks the email says so), and the same at a second shop. The runner picks the customer from the live data, has the agent draft, and checks the draft against the facts the agent was given:
+
+| Check | Pass when |
+| --- | --- |
+| `drafted` | `draft_email` was called once. |
+| `names_every_tool` | Every overdue tool is named in the body. |
+| `amounts_correct` | Every "late so far" amount and day count in the facts is in the body. |
+| `dates_spoken` | Due dates are written out ("Monday, November 30"), no `2026-11-30`. |
+| `plain_text` | No markdown in the subject or the body. |
+| `short_enough` | At most 180 words; subject at most 80 characters. |
+| `no_threats` | No "legal", "collections", "court" and the like. |
+| `says_what_it_must` | A repeat reminder says it is one, in any of the ways people say that ("we haven't heard back since our email"). |
+| `tool_path` | `customer_history`, `previous_follow_ups` and `draft_email` were all called. |
+
+The drafts the eval makes are deleted afterwards, so it leaves no queue behind. With LangSmith keys the run is an experiment under the dataset `rental-desk-followup-golden`.
+
+**Where new cases come from.** A skip. When a staff member skips a draft the page asks why, in a sentence, and the reason is stored on the row and sent to LangSmith with the score. `npm run eval:followups -- --from-skips` lists the skipped drafts with their reasons and prints each as a case to paste into the golden file. The reason says which check is missing: "too firm for a first reminder" is a tone check, "wrong amount" is `amounts_correct`, "they already called" is a rule for the candidate selection, not the email. The case goes in with the fix, so the same skip cannot come back unnoticed.
 
 ## Guardrails that stay
 

@@ -93,7 +93,7 @@ npm test
 npm run eval:assistant
 ```
 
-Runs the golden set in `eval/assistant-golden.json` against the real model and scores each case. It needs the Anthropic key; with the LangSmith key too, the run is kept as an experiment. `npm run eval:assistant -- --resolve` only prints the questions resolved against the current data. [docs/production.md](docs/production.md) explains the testing layers and how the assistant would run in production.
+Runs the golden set in `eval/assistant-golden.json` against the real model and scores each case. `npm run eval:followups` does the same for the follow-up agent with `eval/followup-golden.json`: it picks customers from the seed data, has the agent draft, and checks every tool, amount and date in the email against the facts; `-- --from-skips` prints the drafts staff skipped, with their reasons, ready to become new cases. It needs the Anthropic key; with the LangSmith key too, the run is kept as an experiment. `npm run eval:assistant -- --resolve` only prints the questions resolved against the current data. [docs/production.md](docs/production.md) explains the testing layers and how the assistant would run in production.
 
 `npm run typecheck` checks the types.
 
