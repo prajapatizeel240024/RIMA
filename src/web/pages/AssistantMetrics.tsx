@@ -1,0 +1,150 @@
+import { useQuery } from "@tanstack/react-query";
+import { Link } from "react-router";
+import type { AssistantMetrics as Metrics } from "../../server/assistant";
+import { Problem, Title, useStaff } from "../Layout";
+import { day, dayAndTime, plural } from "../format";
+import { type RequestError, request } from "../request";
+
+function percent(part: number, whole: number): string {
+  return whole === 0 ? "–" : `${Math.round((part / whole) * 100)}%`;
+}
+
+function seconds(ms: number): string {
+  return `${(ms / 1000).toFixed(1)} s`;
+}
+
+const OUTCOME_LABEL: Record<Metrics["recent"][number]["outcome"], string> = {
+  answered: "Answered",
+  proposed: "Draft, undecided",
+  confirmed: "Draft confirmed",
+  dismissed: "Draft dismissed",
+  failed: "Failed",
+};
+
+export function AssistantMetrics() {
+  const staff = useStaff();
+  const metrics = useQuery<Metrics, RequestError>({
+    queryKey: ["assistant-metrics", staff.shopId],
+    queryFn: () => request("/assistant/metrics"),
+  });
+  if (metrics.error) return <Problem error={metrics.error} />;
+  if (!metrics.data) return null;
+  const { totals, toolUse, byDay, recent } = metrics.data;
+  const busiest = Math.max(1, ...byDay.map((row) => row.questions));
+  const tools = Object.entries(toolUse).sort((a, b) => b[1] - a[1]);
+  return (
+    <>
+      <Title>Assistant metrics</Title>
+      <h1>How the assistant is doing</h1>
+      <p className="muted">
+        {staff.shopName}, the last 30 days. Each question is also a trace in LangSmith; the trace id is in the last
+        column. <Link to="/assistant">Back to the assistant</Link>
+      </p>
+
+      <div className="stats">
+        <Stat label="Questions" value={String(totals.questions)} />
+        <Stat label="Drafts proposed" value={String(totals.proposed)} note={percent(totals.proposed, totals.questions) + " of questions"} />
+        <Stat label="Drafts confirmed" value={percent(totals.confirmed, totals.proposed)} note={`${totals.confirmed} confirmed, ${totals.dismissed} dismissed, ${totals.undecided} undecided`} />
+        <Stat label="Failed" value={String(totals.failed)} note={percent(totals.failed, totals.questions) + " of questions"} />
+        <Stat label="Median time" value={seconds(totals.medianMs)} note={`95th percentile ${seconds(totals.p95Ms)}`} />
+        <Stat label="Tokens" value={`${totals.inputTokens.toLocaleString()} in`} note={`${totals.outputTokens.toLocaleString()} out`} />
+      </div>
+
+      <h2>Questions per day</h2>
+      <table className="days">
+        <tbody>
+          {byDay.map((row) => (
+            <tr key={row.day}>
+              <td className="muted">{day(`${row.day}T00:00:00`)}</td>
+              <td className="bar-cell">
+                {row.questions > 0 && <div className="bar" style={{ width: `${(row.questions / busiest) * 100}%` }} />}
+              </td>
+              <td>
+                {plural(row.questions, "question")}
+                {row.proposals > 0 && <span className="muted">, {row.proposals} drafted, {row.confirmed} confirmed</span>}
+                {row.failed > 0 && <span className="late">, {row.failed} failed</span>}
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+
+      <h2>Tools the agent reached for</h2>
+      {tools.length === 0 ? (
+        <p className="muted">No tool calls yet.</p>
+      ) : (
+        <table>
+          <thead>
+            <tr>
+              <th>Tool</th>
+              <th>Calls</th>
+            </tr>
+          </thead>
+          <tbody>
+            {tools.map(([name, calls]) => (
+              <tr key={name}>
+                <td>
+                  <code>{name}</code>
+                </td>
+                <td>{calls}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+
+      <h2>Recent questions</h2>
+      {recent.length === 0 ? (
+        <p className="muted">Nobody has asked the assistant anything yet.</p>
+      ) : (
+        <table>
+          <thead>
+            <tr>
+              <th>When</th>
+              <th>Who</th>
+              <th>Question</th>
+              <th>Tools</th>
+              <th>Outcome</th>
+              <th>Time</th>
+              <th>Trace</th>
+            </tr>
+          </thead>
+          <tbody>
+            {recent.map((run) => (
+              <tr key={run.id} className={run.outcome === "failed" ? "overdue" : undefined}>
+                <td>{dayAndTime(run.askedAt)}</td>
+                <td>{run.staffName}</td>
+                <td title={run.reply}>{run.question}</td>
+                <td className="muted">{run.toolCalls.join(", ") || "none"}</td>
+                <td>
+                  {OUTCOME_LABEL[run.outcome]}
+                  {run.proposalRentalId && (
+                    <>
+                      {" "}
+                      <Link to={`/rentals/${run.proposalRentalId}`}>rental</Link>
+                    </>
+                  )}
+                  {run.error && <span className="muted"> · {run.error}</span>}
+                </td>
+                <td>{seconds(run.durationMs)}</td>
+                <td className="muted">
+                  <code>{run.traceId ? run.traceId.slice(0, 8) : "–"}</code>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+    </>
+  );
+}
+
+function Stat({ label, value, note }: { label: string; value: string; note?: string }) {
+  return (
+    <div className="stat">
+      <div className="muted">{label}</div>
+      <div className="stat-value">{value}</div>
+      {note && <div className="muted small">{note}</div>}
+    </div>
+  );
+}

@@ -198,3 +198,45 @@ dt {
 dd {
   margin: 0;
 }
+
+.stats {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+  gap: 12px;
+  margin: 16px 0 24px;
+}
+
+.stat {
+  background: #fff;
+  border: 1px solid var(--line);
+  padding: 12px 14px;
+}
+
+.stat-value {
+  font-size: 24px;
+  font-weight: 600;
+}
+
+.small {
+  font-size: 13px;
+}
+
+table.days td.bar-cell {
+  width: 40%;
+}
+
+.bar {
+  height: 12px;
+  background: var(--accent);
+  min-width: 2px;
+}
+
+button.secondary {
+  background: #fff;
+  color: var(--ink);
+  border: 1px solid var(--line);
+}
+
+span.late {
+  color: var(--late);
+}
