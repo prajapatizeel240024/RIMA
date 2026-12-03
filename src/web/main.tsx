@@ -7,6 +7,7 @@ import { Assistant } from "./pages/Assistant";
 import { AssistantMetrics } from "./pages/AssistantMetrics";
 import { AssistantRun } from "./pages/AssistantRun";
 import { FollowUps } from "./pages/FollowUps";
+import { GoldenSet } from "./pages/GoldenSet";
 import { CheckOut } from "./pages/CheckOut";
 import { Customer } from "./pages/Customer";
 import { Customers } from "./pages/Customers";
@@ -34,6 +35,7 @@ createRoot(document.getElementById("root")!).render(
             <Route path="assistant" element={<Assistant />} />
             <Route path="assistant/metrics" element={<AssistantMetrics />} />
             <Route path="assistant/runs/:id" element={<AssistantRun />} />
+            <Route path="assistant/evals" element={<GoldenSet />} />
             <Route path="follow-ups" element={<FollowUps />} />
             <Route path="*" element={<NotFound />} />
           </Route>

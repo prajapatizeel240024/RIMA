@@ -289,3 +289,78 @@ span.late {
 .draft ul {
   margin: 4px 0 8px;
 }
+
+.tabs {
+  display: flex;
+  gap: 8px;
+  margin: 12px 0;
+}
+
+.tabs button {
+  background: #fff;
+  color: var(--ink);
+  border: 1px solid var(--line);
+}
+
+.tabs button.active {
+  background: var(--ink);
+  color: #fff;
+  border-color: var(--ink);
+}
+
+.pickers {
+  display: flex;
+  gap: 16px;
+  flex-wrap: wrap;
+  align-items: center;
+  margin: 8px 0 16px;
+}
+
+table.grid th.score,
+table.grid td.score {
+  text-align: center;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+table.grid td.score {
+  font-weight: 600;
+}
+
+table.grid .good {
+  background: #e1f5ee;
+  color: #085041;
+}
+
+table.grid .bad {
+  background: var(--late-wash);
+  color: var(--late);
+}
+
+table.grid .skip {
+  color: var(--muted);
+  font-style: italic;
+}
+
+table.grid td.text {
+  max-width: 320px;
+}
+
+table.grid td.text .clip {
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+table.grid td.text details summary {
+  cursor: pointer;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+table.grid td.text pre {
+  white-space: pre-wrap;
+  font: inherit;
+  margin: 6px 0 0;
+}

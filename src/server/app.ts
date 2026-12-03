@@ -8,6 +8,7 @@ import { assistantEnabled } from "./config";
 import { type CustomerRental, findCustomer, listCustomerRentals, searchCustomers } from "./customers";
 import { toDateValue, toTimestamp } from "./dates";
 import { db } from "./db";
+import { experimentGrid, listExperiments } from "./evals";
 import { daysLate } from "./fees";
 import { decideFollowUp, draftFollowUps, followUpMetrics, listFollowUps } from "./followups";
 import { type Env, ID, errorBody, onError, validate } from "./http";
@@ -196,6 +197,15 @@ export const app = new Hono<Env>()
   .get("/assistant/metrics", async (c) => {
     const { shopId } = c.get("staff");
     return c.json({ ...(await assistantMetrics(db, shopId, c.get("now"))), followUps: await followUpMetrics(db, shopId, c.get("now")) });
+  })
+  // The golden-set results: every eval run both runners recorded, and one run as a grid.
+  .get("/assistant/evals", async (c) => c.json({ experiments: await listExperiments(db) }))
+  .get("/assistant/evals/:agent/:experiment", async (c) => {
+    const agent = c.req.param("agent");
+    if (agent !== "assistant" && agent !== "followup") return c.json(errorBody("not_found", "No such agent."), 404);
+    const grid = await experimentGrid(db, agent, c.req.param("experiment"));
+    if (!grid) return c.json(errorBody("not_found", "No such experiment."), 404);
+    return c.json(grid);
   })
   .get("/follow-ups", async (c) => {
     return c.json(await listFollowUps(db, c.get("staff").shopId, c.get("now")));

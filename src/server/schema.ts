@@ -1,6 +1,6 @@
 import { format, parseISO } from "date-fns";
 import { sql } from "drizzle-orm";
-import { check, customType, index, integer, jsonb, pgTable, text, time } from "drizzle-orm/pg-core";
+import { boolean, check, customType, index, integer, jsonb, pgTable, text, time } from "drizzle-orm/pg-core";
 
 // Drizzle's own timestamp type reads a value without a time zone as UTC. These columns hold local shop
 // time, so they are read and written in the time zone of the machine.
@@ -192,4 +192,33 @@ export const followUps = pgTable(
     index("follow_ups_shop_idx").on(table.shopId, table.draftedAt),
     index("follow_ups_customer_idx").on(table.customerId, table.draftedAt),
   ],
+);
+
+// One row per golden case per eval run. Both eval runners write here whether or not LangSmith is on, so the
+// Golden set page can show every experiment, as LangSmith shows it, from the app's own record. `scores` holds
+// each deterministic check by name (1 or 0); `pass` is their conjunction; both are null for a skipped case.
+export const evalRuns = pgTable(
+  "eval_runs",
+  {
+    id: integer().primaryKey().generatedByDefaultAsIdentity(),
+    agent: text({ enum: ["assistant", "followup"] }).notNull(),
+    // The experiment name, the same one LangSmith shows when it recorded the run.
+    experiment: text().notNull(),
+    model: text().notNull(),
+    ranAt: localTimestamp("ran_at").notNull(),
+    caseId: text("case_id").notNull(),
+    kind: text().notNull(),
+    // The question put to the assistant, or the customer the follow-up was drafted for.
+    input: text().notNull(),
+    // The reply, or the drafted email.
+    output: text(),
+    skipped: text(),
+    scores: jsonb().$type<Record<string, number>>(),
+    pass: boolean(),
+    traceId: text("trace_id"),
+    // The assistant_runs row the case produced, and the shop it belongs to, so the page can open it.
+    runId: integer("run_id"),
+    shopId: integer("shop_id"),
+  },
+  (table) => [index("eval_runs_experiment_idx").on(table.agent, table.ranAt, table.experiment)],
 );

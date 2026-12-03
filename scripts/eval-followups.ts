@@ -20,6 +20,7 @@ import { now } from "../src/server/clock";
 import { assistantEnabled, assistantModel, langsmithEnabled } from "../src/server/config";
 import { toDateValue } from "../src/server/dates";
 import { db, pool } from "../src/server/db";
+import { experimentName, recordExperiment } from "../src/server/evals";
 import { draftFollowUpFor, followUpFacts } from "../src/server/followups";
 import { daysLate } from "../src/server/fees";
 import { listOutRentals } from "../src/server/rentals";
@@ -108,6 +109,7 @@ async function resolve(c: GoldenCase, today: Date): Promise<Resolved | { skip: s
 
 interface Row {
   id: string;
+  kind: GoldenCase["kind"];
   skipped?: string;
   customer?: string;
   subject?: string;
@@ -118,12 +120,13 @@ interface Row {
 
 const rows: Row[] = [];
 const created: number[] = [];
+const startedAt = now();
 
 async function runCase(c: GoldenCase) {
   const today = now();
   const resolved = await resolve(c, today);
   if ("skip" in resolved) {
-    rows.push({ id: c.id, skipped: resolved.skip });
+    rows.push({ id: c.id, kind: c.kind, skipped: resolved.skip });
     return { skipped: resolved.skip };
   }
   if (resolved.fixture) {
@@ -148,14 +151,14 @@ async function runCase(c: GoldenCase) {
   }
   const followUpId = await draftFollowUpFor(db, c.shop_id, resolved.customerId, today);
   if (followUpId === null) {
-    rows.push({ id: c.id, skipped: "nothing to draft" });
+    rows.push({ id: c.id, kind: c.kind, customer: resolved.customerName, skipped: "nothing to draft" });
     return { skipped: "nothing to draft" };
   }
   created.push(followUpId);
   const [run] = await db.select().from(followUps).where(eq(followUps.id, followUpId));
   const draft = { subject: run.subject, body: run.body, toolsCalled: run.steps.map((step) => step.tool), drafted: run.status === "drafted" };
   const scores = checkFollowUp(draft, resolved.expectation);
-  rows.push({ id: c.id, customer: resolved.customerName, subject: run.subject, body: run.body, scores, traceId: run.traceId });
+  rows.push({ id: c.id, kind: c.kind, customer: resolved.customerName, subject: run.subject, body: run.body, scores, traceId: run.traceId });
   return { customer: resolved.customerName, subject: run.subject, body: run.body, facts: resolved.expectation.facts, scores };
 }
 
@@ -183,6 +186,25 @@ function printReport() {
 
 async function cleanUp() {
   if (created.length > 0) await db.delete(followUps).where(inArray(followUps.id, created));
+}
+
+// Keep the run in the app's own eval_runs table, so the Golden set page shows it with or without LangSmith.
+// The drafts themselves are deleted by cleanUp, so the email is kept here in full.
+async function keep(experiment: string) {
+  await recordExperiment(
+    db,
+    { agent: "followup", experiment, model: assistantModel, ranAt: startedAt },
+    rows.map((row) => ({
+      caseId: row.id,
+      kind: row.kind,
+      input: row.customer ?? "",
+      output: row.subject === undefined ? null : `Subject: ${row.subject}\n\n${row.body}`,
+      skipped: row.skipped,
+      scores: row.scores,
+      traceId: row.traceId,
+    })),
+  );
+  console.log(`Experiment "${experiment}" is on the Golden set page in the app.`);
 }
 
 if (fromSkips) {
@@ -259,9 +281,11 @@ try {
     );
     printReport();
     console.log(`Experiment "${results.experimentName}" is in LangSmith under dataset "${DATASET}".`);
+    await keep(results.experimentName);
   } else {
     for (const c of cases) await runCase(c);
     printReport();
+    await keep(experimentName(`followup-${assistantModel}`));
   }
 } finally {
   await cleanUp();

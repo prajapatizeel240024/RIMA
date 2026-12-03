@@ -41,7 +41,8 @@ export function AssistantMetrics() {
       <h1>How the assistant is doing</h1>
       <p className="muted">
         {staff.shopName}, the last 30 days. Open a question to see the prompt, every tool call and the reply; each is
-        also a trace in LangSmith. <Link to="/assistant">Back to the assistant</Link>
+        also a trace in LangSmith. <Link to="/assistant/evals">Golden set results</Link> ·{" "}
+        <Link to="/assistant">Back to the assistant</Link>
       </p>
 
       <div className="stats">

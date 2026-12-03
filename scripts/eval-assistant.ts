@@ -19,6 +19,7 @@ import { now } from "../src/server/clock";
 import { assistantEnabled, assistantModel, langsmithEnabled } from "../src/server/config";
 import { toDateValue } from "../src/server/dates";
 import { db, pool } from "../src/server/db";
+import { experimentName, recordExperiment } from "../src/server/evals";
 import { type Rental, extensionProblem, findRental, listOutRentals } from "../src/server/rentals";
 import { assistantRuns } from "../src/server/schema";
 import { findStaff } from "../src/server/shops";
@@ -157,14 +158,18 @@ function score(answer: AssistantAnswer, toolCalls: string[], expectation: Expect
 
 interface Row {
   id: string;
+  kind: GoldenCase["kind"];
   skipped?: string;
   question?: string;
   reply?: string;
   scores?: Scores;
   traceId?: string | null;
+  runId?: number;
+  shopId?: number;
 }
 
 const rows: Row[] = [];
+const startedAt = now();
 
 // One case, start to finish: resolve it against the data, ask, and score. Used both directly and as the
 // LangSmith experiment target.
@@ -172,7 +177,7 @@ async function runCase(c: GoldenCase) {
   const today = now();
   const resolved = await resolve(c, today);
   if ("skip" in resolved) {
-    rows.push({ id: c.id, skipped: resolved.skip });
+    rows.push({ id: c.id, kind: c.kind, question: c.question, skipped: resolved.skip });
     return { skipped: resolved.skip };
   }
   const staff = (await findStaff(db, c.staff_id))!;
@@ -181,7 +186,7 @@ async function runCase(c: GoldenCase) {
   const after = resolved.rentalId ? (await findRental(db, resolved.rentalId))!.dueAt : null;
   const [run] = await db.select({ toolCalls: assistantRuns.toolCalls }).from(assistantRuns).where(eq(assistantRuns.id, answer.runId));
   const scores = score(answer, run.toolCalls, resolved.expectation, before?.getTime() === after?.getTime());
-  rows.push({ id: c.id, question: resolved.question, reply: answer.reply, scores, traceId: answer.traceId });
+  rows.push({ id: c.id, kind: c.kind, question: resolved.question, reply: answer.reply, scores, traceId: answer.traceId, runId: answer.runId, shopId: staff.shopId });
   return { question: resolved.question, reply: answer.reply, proposal: answer.proposal, toolCalls: run.toolCalls, expected: resolved.expectation, scores };
 }
 
@@ -203,6 +208,16 @@ function printReport() {
   const passed = scored.filter((row) => row.scores!.pass).length;
   console.log("");
   console.log(`${passed} of ${scored.length} cases passed, ${rows.length - scored.length} skipped. Model: ${assistantModel}.`);
+}
+
+// Keep the run in the app's own eval_runs table, so the Golden set page shows it with or without LangSmith.
+async function keep(experiment: string) {
+  await recordExperiment(
+    db,
+    { agent: "assistant", experiment, model: assistantModel, ranAt: startedAt },
+    rows.map((row) => ({ caseId: row.id, kind: row.kind, input: row.question ?? "", output: row.reply, skipped: row.skipped, scores: row.scores, traceId: row.traceId, runId: row.runId, shopId: row.shopId })),
+  );
+  console.log(`Experiment "${experiment}" is on the Golden set page in the app.`);
 }
 
 if (resolveOnly) {
@@ -260,9 +275,11 @@ try {
     );
     printReport();
     console.log(`Experiment "${results.experimentName}" is in LangSmith under dataset "${DATASET}".`);
+    await keep(results.experimentName);
   } else {
     for (const c of cases) await runCase(c);
     printReport();
+    await keep(experimentName(`assistant-${assistantModel}`));
   }
 } finally {
   await pool.end();

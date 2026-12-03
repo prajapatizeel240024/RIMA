@@ -30,6 +30,7 @@ Screens:
 - **Assistant**: ask in plain words about the tools out at your shop, or have an extension drafted for you to confirm or dismiss. Needs an Anthropic API key in `.env` (see `.env.example`); traces go to LangSmith when its key is set too.
 - **Follow-ups**: the emails the follow-up agent drafted for customers with overdue tools, waiting for a staff member to approve, edit or skip. Approving sends; nothing else does. Also a button to run the agent now.
 - **Assistant metrics**: how the assistant is doing at your shop over the last 30 days: questions, drafts, how many were confirmed, failures, response times, tokens, and the recent questions. Each question opens a page with the prompt the model saw, every tool call with its input and output, the reply, and the question drafted as a golden case for the eval.
+- **Golden set**: every run of the two golden sets as a grid, cases down and checks across with the average per check, and any two runs side by side. It reads the app's own `eval_runs` table, so it needs no LangSmith account.
 
 ## Who uses Rental Desk
 
@@ -62,7 +63,7 @@ Or let `deploy.sh` do all of that in one go. `./deploy.sh` starts Postgres (Dock
 
 ## Database
 
-The database has eight tables.
+The database has nine tables.
 
 | Table | What it holds |
 | --- | --- |
@@ -74,6 +75,7 @@ The database has eight tables.
 | `rental_extensions` | One row per extension of a rental: who extended it, when, the due date before and after, and an optional reason. |
 | `follow_ups` | One row per follow-up email the agent drafted for a customer with overdue tools: the draft, the prompt and tool calls behind it, and whether a staff member sent, edited or skipped it. |
 | `assistant_runs` | One row per question put to the assistant: who asked, the question and reply, the prompt the model saw and each tool call with its input and output, tokens and time, the drafted extension if any, and whether the staff member confirmed or dismissed it. |
+| `eval_runs` | One row per golden case per eval run, for both agents: the experiment name, model, the input and output, each check's score and pass or fail. The Golden set page reads this. |
 
 All times are local shop time, stored as `timestamp` without time zone. Rental Desk uses the clock and time zone of the machine it runs on.
 
@@ -95,7 +97,7 @@ npm test
 npm run eval:assistant
 ```
 
-Runs the golden set in `eval/assistant-golden.json` against the real model and scores each case. `npm run eval:followups` does the same for the follow-up agent with `eval/followup-golden.json`: it picks customers from the seed data, has the agent draft, and checks every tool, amount and date in the email against the facts; `-- --from-skips` prints the drafts staff skipped, with their reasons, ready to become new cases. It needs the Anthropic key; with the LangSmith key too, the run is kept as an experiment. `npm run eval:assistant -- --resolve` only prints the questions resolved against the current data. [docs/production.md](docs/production.md) explains the testing layers and how the assistant would run in production.
+Runs the golden set in `eval/assistant-golden.json` against the real model and scores each case. `npm run eval:followups` does the same for the follow-up agent with `eval/followup-golden.json`: it picks customers from the seed data, has the agent draft, and checks every tool, amount and date in the email against the facts; `-- --from-skips` prints the drafts staff skipped, with their reasons, ready to become new cases. It needs the Anthropic key. Every run is kept in the app's `eval_runs` table and shown on the Golden set page (`/assistant/evals`); with the LangSmith key too, the run is also kept there as an experiment under the same name. `npm run eval:assistant -- --resolve` only prints the questions resolved against the current data. [docs/production.md](docs/production.md) explains the testing layers and how the assistant would run in production.
 
 `npm run typecheck` checks the types.
 

@@ -37,7 +37,7 @@ Three layers, each cheaper than the one below it and run more often.
 | --- | --- | --- | --- |
 | Unit (`test/extensions.test.ts`, `test/assistant.test.ts`, `test/fees.test.ts`) | The rules: due dates, the 7-day cap, Sundays, overdue, own shop, returned rentals, and that a proposal carries the right fields. Pure functions, no database. | Every commit, under a second. | Nothing. |
 | Integration (`test/assistant-integration.test.ts`) | The agent loop end to end with a scripted model: the tools read only this shop, the run is recorded with its tool calls and tokens, a draft writes nothing, confirming goes through the extend route and names the staff member, another staff member cannot decide the run, no session means 401. | Every commit, against Postgres. Skipped when Postgres is not running. | Postgres with the seed. No API key. |
-| Golden-set eval (`npm run eval:assistant`) | The real model on real questions: does it draft the right rental to the right date, refuse what the rules refuse, answer from the data rather than invent, and call the tools it should. | On every prompt or model change, and nightly. Costs model calls. | An Anthropic key; a LangSmith key to keep the experiment. |
+| Golden-set eval (`npm run eval:assistant`) | The real model on real questions: does it draft the right rental to the right date, refuse what the rules refuse, answer from the data rather than invent, and call the tools it should. | On every prompt or model change, and nightly. Costs model calls. | An Anthropic key. The run is kept in the app; a LangSmith key keeps it there too. |
 | Follow-up eval (`npm run eval:followups`) | The real model drafting for chosen kinds of customer: every tool, amount and day count in the email checked against the facts, dates written out, plain text, short, civil, a repeat reminder that says it is one. | Same. | Same. |
 
 The scripted model (`test/scripted-model.ts`) is the piece that makes the middle layer possible. It plays a fixed sequence of tool calls and texts, so the agent loop, the tools, the database and the recording all run for real while the test stays deterministic and free. It cannot tell whether the model is any good; that is the eval's job.
@@ -66,7 +66,7 @@ Four checks per case, each 0 or 1:
 
 `pass` is all four. The runner prints each case with its question, the first line of the reply, the failing checks, and the trace id, then the pass count.
 
-With LangSmith keys, the cases are uploaded once as the dataset `rental-desk-assistant-golden` and every run is an experiment named after the model. LangSmith's compare view then shows the four scores side by side across runs, which is how a prompt edit or a model change gets judged: run the eval before and after, compare the experiments. The scores are deterministic checks, not a judge model, so a difference between two runs is a difference in the agent, not in the grader.
+With LangSmith keys, the cases are uploaded once as the dataset `rental-desk-assistant-golden` and every run is an experiment named after the model. LangSmith's compare view then shows the four scores side by side across runs, which is how a prompt edit or a model change gets judged: run the eval before and after, compare the experiments. The same grid is in the app: both runners write every case of every run to the `eval_runs` table, under the same experiment name, and the Golden set page (`/assistant/evals`, linked from the metrics page) shows any run as cases down and checks across with the average per check, and any two runs side by side. It needs no LangSmith key, so a shop that never signs up for LangSmith still sees how the agents score. The scores are deterministic checks, not a judge model, so a difference between two runs is a difference in the agent, not in the grader.
 
 ### How a golden case is made
 
@@ -122,7 +122,7 @@ The golden set is `eval/followup-golden.json` and the grader is `eval/followup-c
 | `says_what_it_must` | A repeat reminder says it is one, in any of the ways people say that ("we haven't heard back since our email"). |
 | `tool_path` | `customer_history`, `previous_follow_ups` and `draft_email` were all called. |
 
-The drafts the eval makes are deleted afterwards, so it leaves no queue behind. With LangSmith keys the run is an experiment under the dataset `rental-desk-followup-golden`.
+The drafts the eval makes are deleted afterwards, so it leaves no queue behind; the email itself is kept with the scores in `eval_runs`, so the Golden set page shows it. With LangSmith keys the run is also an experiment under the dataset `rental-desk-followup-golden`.
 
 **Where new cases come from.** A skip. When a staff member skips a draft the page asks why, in a sentence, and the reason is stored on the row and sent to LangSmith with the score. `npm run eval:followups -- --from-skips` lists the skipped drafts with their reasons and prints each as a case to paste into the golden file. The reason says which check is missing: "too firm for a first reminder" is a tone check, "wrong amount" is `amounts_correct`, "they already called" is a rule for the candidate selection, not the email. The case goes in with the fix, so the same skip cannot come back unnoticed.
 
