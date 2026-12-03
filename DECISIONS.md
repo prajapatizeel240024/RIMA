@@ -10,6 +10,14 @@ The request: let staff extend a rental past the week a rental normally lasts, an
 - The edit rule now accepts a rental's current due date even when it is more than 7 days after check-out. See "The kiosks" below.
 - `docs/api.md` documents the new endpoint, the new `extensions` field on the rental object, and the edit rule.
 
+## Design
+
+![Two paths into one due date: the new extend action from the Rental page and the kiosk's unchanged PUT both end at rentals.due_at](docs/extension-design.svg)
+
+The staff path on the left is new. The kiosk path on the right is the existing one, with the edit rule relaxed. Both end at the same `due_at` column, so nothing downstream had to change.
+
+![The rental_extensions table, with one row per extension, linked to rentals and to the staff member who recorded it](docs/extension-schema.svg)
+
 ## The due date stays on the rental
 
 `rentals.due_at` is still the one current due date. Late fees, the overdue status, the Shop list and the kiosks all read it and none of them changed. The extensions table is the history, not a second source of truth. The alternative, deriving the due date from the latest extension, would have touched every reader for no gain.
@@ -33,8 +41,22 @@ The kiosk app changes a few times a year, so the API it uses had to keep working
 - The kiosk resends a request that gets no answer within 5 seconds, and the traffic sample shows those repeats. The extend endpoint is safe to repeat: when the rental is already due on the requested day it returns 200 and writes nothing, so a repeat does not record a second extension. The rental row is locked for the duration of the transaction so two concurrent requests cannot both apply.
 - The `extensions` array was added to the rental object everywhere, including the list, so the object has one shape. It is empty for most rentals and costs one extra query per page only when a page has extended rentals.
 
+## The desk assistant
+
+A second, separate piece: an Assistant page where staff ask in plain words about the tools out at their shop, or ask for an extension to be drafted ("extend the ladder for McAllen to next Tuesday, the job ran long"). It is built with LangChain's agent loop over Claude (`claude-opus-5-5` through `@langchain/anthropic`), and every question is recorded as a trace in LangSmith.
+
+![The assistant flow: the customer asks staff, staff ask the assistant, the agent reads through four shop-scoped tools and returns a proposal, staff confirm, the existing extend route writes the rental and the audit row, and LangSmith records the run](docs/assistant-flow.svg)
+
+Decisions behind it:
+
+- **It never writes.** The agent has four tools: list the rentals out, find rentals by tool or customer, get one rental, and draft an extension. The draft runs the same rule functions as the Extend form, but it only returns a proposal. The staff member sees the proposal on screen and confirms it, and that click goes through the existing extend route. So the audit row still names a person, the kiosk rules still apply, and a wrong guess by the model costs nothing.
+- **Scoped by the session.** The tools are built per request around the signed-in staff member, so the agent can only see and draft for that shop. The rule lives in `buildProposal`, which has its own tests, not in the prompt.
+- **Observability.** The whole request is wrapped in a LangSmith `traceable` run carrying the staff member, shop and model as metadata; LangChain reports each model call and tool call under it. The page shows the trace id of the answer it got. Tracing is on only when `LANGSMITH_TRACING` and `LANGSMITH_API_KEY` are set, and the assistant itself is off without `ANTHROPIC_API_KEY`, so a shop without keys runs exactly as before. The seed data is fictional, so sending customer names to LangSmith is fine here; with real data that would need a review.
+- **Why not more.** It could have check-in and check-out tools too, but every one of those is a write with money attached (a late fee), and the first version should prove the read-and-draft pattern before any agent action has a cost.
+
 ## Considered and not done
 
+- Putting the assistant in the kiosk API. The kiosks cannot be updated quickly, and an agent endpoint without a confirming screen would mean an agent writing on its own. The web screens are the right first home.
 - A general change log for rentals (edits, check-ins, extensions in one table). It would be more useful to a shop manager, but the request was specific and the time box was short. The extensions table can be folded into such a log later.
 - A configurable rules layer, with the limits in a config file. The shops share one policy, the limits are two constants, and a policy that varied per shop would belong in a column on `shops`, not in a file.
 - Showing extensions on the customer's rental history. Left out to keep the change focused; the Rental screen has them.

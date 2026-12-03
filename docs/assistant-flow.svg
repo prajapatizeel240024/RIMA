@@ -1,0 +1,86 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="680" height="600" viewBox="0 0 680 600" font-family="system-ui, -apple-system, 'Segoe UI', sans-serif">
+  <title>Desk assistant flow</title>
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M2 1L8 5L2 9" fill="none" stroke="#5F5E5A" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+    </marker>
+  </defs>
+  <rect width="680" height="600" fill="#ffffff"/>
+  <text x="340" y="30" text-anchor="middle" font-size="16" font-weight="600" fill="#1f2933">The desk assistant: reads and drafts, a person confirms</text>
+
+  <g>
+    <rect x="40" y="60" width="150" height="56" rx="8" fill="#F1EFE8" stroke="#5F5E5A" stroke-width="1"/>
+    <text x="115" y="83" text-anchor="middle" font-size="14" font-weight="600" fill="#444441">Customer</text>
+    <text x="115" y="101" text-anchor="middle" font-size="12" fill="#5F5E5A">"Need it till Tuesday"</text>
+  </g>
+  <line x1="190" y1="88" x2="258" y2="88" stroke="#5F5E5A" stroke-width="1.5" marker-end="url(#arrow)"/>
+  <g>
+    <rect x="265" y="60" width="150" height="56" rx="8" fill="#E1F5EE" stroke="#0F6E56" stroke-width="1"/>
+    <text x="340" y="83" text-anchor="middle" font-size="14" font-weight="600" fill="#085041">Staff member</text>
+    <text x="340" y="101" text-anchor="middle" font-size="12" fill="#0F6E56">Signed in, one shop</text>
+  </g>
+  <line x1="415" y1="88" x2="483" y2="88" stroke="#5F5E5A" stroke-width="1.5" marker-end="url(#arrow)"/>
+  <g>
+    <rect x="490" y="60" width="150" height="56" rx="8" fill="#E1F5EE" stroke="#0F6E56" stroke-width="1"/>
+    <text x="565" y="83" text-anchor="middle" font-size="14" font-weight="600" fill="#085041">Assistant page</text>
+    <text x="565" y="101" text-anchor="middle" font-size="12" fill="#0F6E56">POST /app/assistant</text>
+  </g>
+
+  <line x1="565" y1="116" x2="565" y2="158" stroke="#5F5E5A" stroke-width="1.5" marker-end="url(#arrow)"/>
+
+  <g>
+    <rect x="40" y="165" width="600" height="190" rx="16" fill="#EEEDFE" stroke="#534AB7" stroke-width="1"/>
+    <text x="60" y="192" font-size="14" font-weight="600" fill="#3C3489">LangChain agent (createAgent, Claude Opus 5.5)</text>
+    <text x="60" y="210" font-size="12" fill="#534AB7">System prompt: staff name, shop, today, the shop rules. New agent per question.</text>
+  </g>
+  <g>
+    <rect x="60" y="230" width="130" height="56" rx="8" fill="#CECBF6" stroke="#534AB7" stroke-width="1"/>
+    <text x="125" y="253" text-anchor="middle" font-size="13" font-weight="600" fill="#26215C">list_rentals_out</text>
+    <text x="125" y="271" text-anchor="middle" font-size="12" fill="#3C3489">all / out / overdue</text>
+  </g>
+  <g>
+    <rect x="205" y="230" width="130" height="56" rx="8" fill="#CECBF6" stroke="#534AB7" stroke-width="1"/>
+    <text x="270" y="253" text-anchor="middle" font-size="13" font-weight="600" fill="#26215C">find_rentals</text>
+    <text x="270" y="271" text-anchor="middle" font-size="12" fill="#3C3489">tool or customer</text>
+  </g>
+  <g>
+    <rect x="350" y="230" width="130" height="56" rx="8" fill="#CECBF6" stroke="#534AB7" stroke-width="1"/>
+    <text x="415" y="253" text-anchor="middle" font-size="13" font-weight="600" fill="#26215C">get_rental</text>
+    <text x="415" y="271" text-anchor="middle" font-size="12" fill="#3C3489">with history</text>
+  </g>
+  <g>
+    <rect x="495" y="230" width="130" height="56" rx="8" fill="#FAEEDA" stroke="#BA7517" stroke-width="1"/>
+    <text x="560" y="253" text-anchor="middle" font-size="13" font-weight="600" fill="#633806">propose_extension</text>
+    <text x="560" y="271" text-anchor="middle" font-size="12" fill="#854F0B">checks rules, no write</text>
+  </g>
+  <text x="340" y="320" text-anchor="middle" font-size="12" fill="#534AB7">Read-only tools, scoped to the staff member's shop. The answer is a reply plus at most one proposal.</text>
+  <text x="340" y="338" text-anchor="middle" font-size="12" fill="#534AB7">The draft runs the same extensionProblem() rules as the Extend form and the kiosk API.</text>
+
+  <line x1="560" y1="355" x2="560" y2="398" stroke="#5F5E5A" stroke-width="1.5" marker-end="url(#arrow)"/>
+  <line x1="125" y1="355" x2="125" y2="398" stroke="#5F5E5A" stroke-width="1.5" marker-end="url(#arrow)"/>
+
+  <g>
+    <rect x="485" y="405" width="150" height="56" rx="8" fill="#FAEEDA" stroke="#BA7517" stroke-width="1"/>
+    <text x="560" y="428" text-anchor="middle" font-size="14" font-weight="600" fill="#633806">Confirm and extend</text>
+    <text x="560" y="446" text-anchor="middle" font-size="12" fill="#854F0B">staff clicks the card</text>
+  </g>
+  <line x1="485" y1="433" x2="368" y2="433" stroke="#5F5E5A" stroke-width="1.5" marker-end="url(#arrow)"/>
+  <g>
+    <rect x="210" y="405" width="150" height="56" rx="8" fill="#E1F5EE" stroke="#0F6E56" stroke-width="1"/>
+    <text x="285" y="428" text-anchor="middle" font-size="14" font-weight="600" fill="#085041">Extend route</text>
+    <text x="285" y="446" text-anchor="middle" font-size="12" fill="#0F6E56">same rules as the form</text>
+  </g>
+  <line x1="285" y1="461" x2="285" y2="504" stroke="#5F5E5A" stroke-width="1.5" marker-end="url(#arrow)"/>
+  <g>
+    <rect x="160" y="510" width="250" height="56" rx="8" fill="#E1F5EE" stroke="#0F6E56" stroke-width="1"/>
+    <text x="285" y="533" text-anchor="middle" font-size="14" font-weight="600" fill="#085041">Postgres, one transaction</text>
+    <text x="285" y="551" text-anchor="middle" font-size="12" fill="#0F6E56">rentals.due_at + rental_extensions row</text>
+  </g>
+
+  <g>
+    <rect x="40" y="405" width="170" height="56" rx="8" fill="#F1EFE8" stroke="#5F5E5A" stroke-width="1"/>
+    <text x="125" y="428" text-anchor="middle" font-size="14" font-weight="600" fill="#444441">LangSmith trace</text>
+    <text x="125" y="446" text-anchor="middle" font-size="12" fill="#5F5E5A">every step, every tool call</text>
+  </g>
+  <text x="125" y="490" text-anchor="middle" font-size="12" fill="#5F5E5A">Trace id shown on the page</text>
+</svg>

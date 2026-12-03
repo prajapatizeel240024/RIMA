@@ -25,6 +25,7 @@ Screens:
 - **Rental**: one rental, with a form to extend it and a form to edit its due date, PO number and note while it is out, and the record of its extensions.
 - **Customers**: search by name; each customer page shows their rental history and late fees.
 - **Late fees**: late fees per shop per month, as a count and a total.
+- **Assistant**: ask in plain words about the tools out at your shop, or have an extension drafted for you to confirm. Needs an Anthropic API key in `.env` (see `.env.example`); traces go to LangSmith when its key is set too.
 
 ## Who uses Rental Desk
 
