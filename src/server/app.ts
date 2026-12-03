@@ -3,6 +3,8 @@ import { Hono } from "hono";
 import { getCookie, setCookie } from "hono/cookie";
 import { createMiddleware } from "hono/factory";
 import { z } from "zod";
+import { askAssistant } from "./assistant";
+import { assistantEnabled } from "./config";
 import { type CustomerRental, findCustomer, listCustomerRentals, searchCustomers } from "./customers";
 import { toDateValue, toTimestamp } from "./dates";
 import { db } from "./db";
@@ -107,6 +109,8 @@ const editBody = z.object({ dueDate: z.string(), poNumber: z.string(), note: z.s
 
 const extendBody = z.object({ dueDate: z.string(), reason: z.string() });
 
+const assistantBody = z.object({ message: z.string().trim().min(1).max(1000) });
+
 export const app = new Hono<Env>()
   .onError(onError)
   .get("/staff", async (c) => {
@@ -167,6 +171,13 @@ export const app = new Hono<Env>()
     const rentalId = Number(c.req.param("id"));
     await checkIn(db, c.get("staff"), rentalId, c.get("now"));
     return c.json(await rentalPage(rentalId, c.get("now")));
+  })
+  .get("/assistant", (c) => c.json({ enabled: assistantEnabled }))
+  .post("/assistant", validate("json", assistantBody), async (c) => {
+    if (!assistantEnabled) {
+      return c.json(errorBody("assistant_off", "The assistant is not set up on this server. Add ANTHROPIC_API_KEY to .env."), 503);
+    }
+    return c.json(await askAssistant(db, c.get("staff"), c.req.valid("json").message, c.get("now")));
   })
   .get("/reports/late-fees", async (c) => {
     return c.json({ shops: await listShops(db), rows: await lateFeesByShopAndMonth(db) });
