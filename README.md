@@ -8,6 +8,8 @@ The operations manager at Tallgrass Tool Rental asks:
 
 Make that change. Keep TypeScript and Postgres. `CANDIDATE.md` covers setup and what to hand in.
 
+[docs/system.md](docs/system.md) is the map of the whole system after this work: the screens, the two agents, the data, the flows, how it is tested and watched, and how it runs. [DECISIONS.md](DECISIONS.md) says why.
+
 ## How it works
 
 Tallgrass has three shops: Downtown, Northside and Riverbend. All three are open Monday to Saturday from 7 AM to 6 PM and closed on Sunday.

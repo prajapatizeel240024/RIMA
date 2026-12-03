@@ -1,0 +1,113 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="680" height="640" viewBox="0 0 680 640" font-family="system-ui, -apple-system, 'Segoe UI', sans-serif">
+  <title>Follow-up agent flow</title>
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M2 1L8 5L2 9" fill="none" stroke="#5F5E5A" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+    </marker>
+  </defs>
+  <rect width="680" height="640" fill="#ffffff"/>
+  <text x="340" y="30" text-anchor="middle" font-size="16" font-weight="600" fill="#1f2933">The follow-up agent: drafts every morning, a person sends</text>
+
+  <!-- Row 1: trigger, candidates, agent -->
+  <g>
+    <rect x="40" y="60" width="150" height="64" rx="8" fill="#F1EFE8" stroke="#5F5E5A" stroke-width="1"/>
+    <text x="115" y="83" text-anchor="middle" font-size="14" font-weight="600" fill="#444441">Each morning</text>
+    <text x="115" y="101" text-anchor="middle" font-size="12" fill="#5F5E5A">cron: followups:draft</text>
+    <text x="115" y="116" text-anchor="middle" font-size="12" fill="#5F5E5A">or the page's button</text>
+  </g>
+  <line x1="190" y1="92" x2="258" y2="92" stroke="#5F5E5A" stroke-width="1.5" marker-end="url(#arrow)"/>
+  <g>
+    <rect x="265" y="60" width="150" height="64" rx="8" fill="#F1EFE8" stroke="#5F5E5A" stroke-width="1"/>
+    <text x="340" y="83" text-anchor="middle" font-size="14" font-weight="600" fill="#444441">Who is due</text>
+    <text x="340" y="101" text-anchor="middle" font-size="12" fill="#5F5E5A">overdue tools at the shop,</text>
+    <text x="340" y="116" text-anchor="middle" font-size="12" fill="#5F5E5A">not written to in 3 days</text>
+  </g>
+  <line x1="415" y1="92" x2="483" y2="92" stroke="#5F5E5A" stroke-width="1.5" marker-end="url(#arrow)"/>
+  <g>
+    <rect x="490" y="60" width="150" height="64" rx="8" fill="#EEF3FB" stroke="#1F4E8C" stroke-width="1"/>
+    <text x="565" y="83" text-anchor="middle" font-size="14" font-weight="600" fill="#163B6B">Agent, per customer</text>
+    <text x="565" y="101" text-anchor="middle" font-size="12" fill="#1F4E8C">Claude via LangChain</text>
+    <text x="565" y="116" text-anchor="middle" font-size="12" fill="#1F4E8C">given the facts, drafts</text>
+  </g>
+
+  <!-- Tools under the agent -->
+  <line x1="565" y1="124" x2="565" y2="158" stroke="#5F5E5A" stroke-width="1.5" marker-end="url(#arrow)"/>
+  <g>
+    <rect x="400" y="165" width="240" height="96" rx="8" fill="#ffffff" stroke="#1F4E8C" stroke-width="1" stroke-dasharray="4 3"/>
+    <text x="520" y="186" text-anchor="middle" font-size="12" font-weight="600" fill="#163B6B">Three tools, all read-only but one</text>
+    <text x="520" y="207" text-anchor="middle" font-size="12" fill="#1F4E8C">customer_history</text>
+    <text x="520" y="225" text-anchor="middle" font-size="12" fill="#1F4E8C">previous_follow_ups</text>
+    <text x="520" y="243" text-anchor="middle" font-size="12" fill="#1F4E8C">draft_email (writes the draft only)</text>
+  </g>
+
+  <!-- Draft row -->
+  <line x1="400" y1="213" x2="348" y2="213" stroke="#5F5E5A" stroke-width="1.5" marker-end="url(#arrow)"/>
+  <g>
+    <rect x="190" y="181" width="150" height="64" rx="8" fill="#FFF4E0" stroke="#A86B00" stroke-width="1"/>
+    <text x="265" y="204" text-anchor="middle" font-size="14" font-weight="600" fill="#7A4D00">Draft waits</text>
+    <text x="265" y="222" text-anchor="middle" font-size="12" fill="#A86B00">follow_ups row: prompt,</text>
+    <text x="265" y="237" text-anchor="middle" font-size="12" fill="#A86B00">tool steps, subject, body</text>
+  </g>
+
+  <!-- Staff decision -->
+  <line x1="265" y1="245" x2="265" y2="288" stroke="#5F5E5A" stroke-width="1.5" marker-end="url(#arrow)"/>
+  <g>
+    <rect x="190" y="295" width="150" height="64" rx="8" fill="#E1F5EE" stroke="#0F6E56" stroke-width="1"/>
+    <text x="265" y="318" text-anchor="middle" font-size="14" font-weight="600" fill="#085041">Staff member</text>
+    <text x="265" y="336" text-anchor="middle" font-size="12" fill="#0F6E56">Follow-ups page: edit,</text>
+    <text x="265" y="351" text-anchor="middle" font-size="12" fill="#0F6E56">approve, or skip with why</text>
+  </g>
+
+  <!-- Approve branch -->
+  <line x1="340" y1="327" x2="420" y2="327" stroke="#5F5E5A" stroke-width="1.5" marker-end="url(#arrow)"/>
+  <text x="380" y="320" text-anchor="middle" font-size="11" fill="#5F5E5A">approve</text>
+  <g>
+    <rect x="427" y="295" width="213" height="64" rx="8" fill="#E1F5EE" stroke="#0F6E56" stroke-width="1"/>
+    <text x="533" y="318" text-anchor="middle" font-size="14" font-weight="600" fill="#085041">Sent, and recorded</text>
+    <text x="533" y="336" text-anchor="middle" font-size="12" fill="#0F6E56">Resend when configured,</text>
+    <text x="533" y="351" text-anchor="middle" font-size="12" fill="#0F6E56">the log when not; who and when</text>
+  </g>
+
+  <!-- Skip branch -->
+  <line x1="190" y1="327" x2="118" y2="327" stroke="#5F5E5A" stroke-width="1.5" marker-end="url(#arrow)"/>
+  <text x="154" y="320" text-anchor="middle" font-size="11" fill="#5F5E5A">skip</text>
+  <g>
+    <rect x="40" y="295" width="71" height="64" rx="8" fill="#F1EFE8" stroke="#5F5E5A" stroke-width="1"/>
+    <text x="75" y="318" text-anchor="middle" font-size="13" font-weight="600" fill="#444441">Skipped</text>
+    <text x="75" y="336" text-anchor="middle" font-size="11" fill="#5F5E5A">with the</text>
+    <text x="75" y="351" text-anchor="middle" font-size="11" fill="#5F5E5A">reason</text>
+  </g>
+
+  <!-- Customer -->
+  <line x1="533" y1="359" x2="533" y2="402" stroke="#5F5E5A" stroke-width="1.5" marker-end="url(#arrow)"/>
+  <g>
+    <rect x="427" y="409" width="213" height="56" rx="8" fill="#F1EFE8" stroke="#5F5E5A" stroke-width="1"/>
+    <text x="533" y="432" text-anchor="middle" font-size="14" font-weight="600" fill="#444441">Customer</text>
+    <text x="533" y="450" text-anchor="middle" font-size="12" fill="#5F5E5A">calls to extend, or brings it back</text>
+  </g>
+
+  <!-- Golden set from skips -->
+  <line x1="75" y1="359" x2="75" y2="402" stroke="#5F5E5A" stroke-width="1.5" marker-end="url(#arrow)"/>
+  <g>
+    <rect x="40" y="409" width="300" height="56" rx="8" fill="#F1EFE8" stroke="#5F5E5A" stroke-width="1"/>
+    <text x="190" y="432" text-anchor="middle" font-size="14" font-weight="600" fill="#444441">Golden set</text>
+    <text x="190" y="450" text-anchor="middle" font-size="12" fill="#5F5E5A">eval:followups --from-skips turns a skip into a case</text>
+  </g>
+
+  <!-- LangSmith bar -->
+  <g>
+    <rect x="40" y="500" width="600" height="70" rx="8" fill="#F6F0FA" stroke="#6B3FA0" stroke-width="1"/>
+    <text x="340" y="523" text-anchor="middle" font-size="14" font-weight="600" fill="#4A2A72">LangSmith</text>
+    <text x="340" y="541" text-anchor="middle" font-size="12" fill="#6B3FA0">one trace per draft; the staff decision comes back as staff_approved, 1 or 0,</text>
+    <text x="340" y="557" text-anchor="middle" font-size="12" fill="#6B3FA0">with the skip reason as the comment</text>
+  </g>
+  <line x1="565" y1="261" x2="610" y2="261" stroke="#6B3FA0" stroke-width="1" stroke-dasharray="3 3"/>
+  <line x1="610" y1="261" x2="610" y2="500" stroke="#6B3FA0" stroke-width="1" stroke-dasharray="3 3"/>
+  <line x1="265" y1="359" x2="265" y2="380" stroke="#6B3FA0" stroke-width="1" stroke-dasharray="3 3"/>
+  <line x1="265" y1="380" x2="370" y2="380" stroke="#6B3FA0" stroke-width="1" stroke-dasharray="3 3"/>
+  <line x1="370" y1="380" x2="370" y2="500" stroke="#6B3FA0" stroke-width="1" stroke-dasharray="3 3"/>
+
+  <text x="340" y="596" text-anchor="middle" font-size="12" fill="#5F5E5A">The agent never sends and never touches a rental.</text>
+  <text x="340" y="613" text-anchor="middle" font-size="12" fill="#5F5E5A">A customer is written to at most once every FOLLOW_UP_EVERY_DAYS (default 3).</text>
+  <text x="340" y="630" text-anchor="middle" font-size="12" fill="#5F5E5A">Every draft keeps its prompt and tool steps, so "why did it write that?" has an answer in the app.</text>
+</svg>
