@@ -114,6 +114,12 @@ export const rentalExtensions = pgTable(
   ],
 );
 
+export interface AssistantStep {
+  tool: string;
+  input: Record<string, unknown>;
+  output: string;
+}
+
 // One row per question put to the desk assistant: what was asked, what came back, what it cost, and what the
 // staff member did with a drafted extension. The metrics page reads this; LangSmith holds the full trace.
 export const assistantRuns = pgTable(
@@ -131,6 +137,9 @@ export const assistantRuns = pgTable(
     question: text().notNull(),
     reply: text().notNull(),
     toolCalls: jsonb("tool_calls").$type<string[]>().notNull(),
+    // The system prompt the model saw and each tool call with its input and output: the source of the reply.
+    prompt: text(),
+    steps: jsonb().$type<AssistantStep[]>(),
     proposalRentalId: integer("proposal_rental_id").references(() => rentals.id),
     proposalDueAt: localTimestamp("proposal_due_at"),
     outcome: text({ enum: ["answered", "proposed", "confirmed", "dismissed", "failed"] }).notNull(),

@@ -75,6 +75,19 @@ describe.skipIf(!databaseReachable)("the assistant against the database", () => 
       outputTokens: 40,
     });
     expect(run.durationMs).toBeGreaterThanOrEqual(0);
+    // The source of the reply is kept: the prompt the model saw and each tool call with what it returned.
+    expect(run.prompt).toContain(priya.name);
+    expect(run.steps).toEqual([{ tool: "list_rentals_out", input: { only: "overdue" }, output: toolResult }]);
+
+    // The run page shows it to anyone at the same shop, and to nobody at another shop.
+    const page = await server.request(`/app/assistant/runs/${answer.runId}`, { headers: { cookie: "staff_id=1" } });
+    expect(page.status).toBe(200);
+    const shown = (await page.json()) as { staffName: string; steps: unknown[]; golden: { kind: string; staff_id: number } };
+    expect(shown.staffName).toBe(priya.name);
+    expect(shown.steps).toHaveLength(1);
+    expect(shown.golden).toMatchObject({ kind: "overdue_summary", staff_id: 3 });
+    const elsewhere = await server.request(`/app/assistant/runs/${answer.runId}`, { headers: { cookie: "staff_id=6" } });
+    expect(elsewhere.status).toBe(404);
   });
 
   test("a drafted extension writes nothing; confirming it goes through the extend route and is recorded", async () => {
@@ -102,6 +115,11 @@ describe.skipIf(!databaseReachable)("the assistant against the database", () => 
     expect(await listExtensions(db, [rental.id])).toEqual([]);
     const [drafted] = await db.select().from(assistantRuns).where(eq(assistantRuns.id, answer.runId));
     expect(drafted).toMatchObject({ outcome: "proposed", proposalRentalId: rental.id, toolCalls: ["find_rentals", "propose_extension"] });
+    // A draft becomes an "extend" golden case naming the customer, the tool and the day count.
+    const page = await server.request(`/app/assistant/runs/${answer.runId}`, { headers: { cookie: `staff_id=${priya.id}` } });
+    const { golden } = (await page.json()) as { golden: Record<string, unknown> };
+    expect(golden).toMatchObject({ kind: "extend", staff_id: priya.id, customer: rental.customerName.split(" ")[0], tool: rental.toolName });
+    expect(golden.days_after).toBeGreaterThanOrEqual(1);
 
     try {
       // The staff member confirms: the same route and rules as the Extend form.

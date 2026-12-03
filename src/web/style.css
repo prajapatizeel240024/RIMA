@@ -240,3 +240,36 @@ button.secondary {
 span.late {
   color: var(--late);
 }
+
+.run dl {
+  grid-template-columns: 120px 1fr;
+}
+
+.run pre {
+  margin: 0;
+  padding: 10px 14px;
+  background: #f6f6f2;
+  border: 1px solid var(--line);
+  font-size: 13px;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.run details {
+  margin: 8px 0;
+}
+
+.run summary {
+  cursor: pointer;
+}
+
+.step {
+  margin: 12px 0;
+  padding-left: 14px;
+  border-left: 3px solid var(--line);
+}
+
+.step h3 {
+  margin: 0 0 6px;
+  font-size: 15px;
+}

@@ -3,7 +3,7 @@ import { Hono } from "hono";
 import { getCookie, setCookie } from "hono/cookie";
 import { createMiddleware } from "hono/factory";
 import { z } from "zod";
-import { askAssistant, assistantMetrics, recordOutcome } from "./assistant";
+import { askAssistant, assistantMetrics, assistantRun, recordOutcome } from "./assistant";
 import { assistantEnabled } from "./config";
 import { type CustomerRental, findCustomer, listCustomerRentals, searchCustomers } from "./customers";
 import { toDateValue, toTimestamp } from "./dates";
@@ -187,6 +187,9 @@ export const app = new Hono<Env>()
   })
   .get("/assistant/metrics", async (c) => {
     return c.json(await assistantMetrics(db, c.get("staff").shopId, c.get("now")));
+  })
+  .get(`/assistant/runs/:id${ID}`, async (c) => {
+    return c.json(await assistantRun(db, c.get("staff").shopId, Number(c.req.param("id"))));
   })
   .get("/reports/late-fees", async (c) => {
     return c.json({ shops: await listShops(db), rows: await lateFeesByShopAndMonth(db) });

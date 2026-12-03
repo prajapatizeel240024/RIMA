@@ -1,8 +1,8 @@
 import { ChatAnthropic } from "@langchain/anthropic";
 import type { BaseChatModel } from "@langchain/core/language_models/chat_models";
-import { isAIMessage } from "@langchain/core/messages";
+import { type BaseMessage, isAIMessage, isToolMessage } from "@langchain/core/messages";
 import { tool } from "@langchain/core/tools";
-import { setHours, subDays } from "date-fns";
+import { differenceInCalendarDays, max, setHours, subDays } from "date-fns";
 import { and, desc, eq, gte } from "drizzle-orm";
 import { createAgent } from "langchain";
 import { Client } from "langsmith";
@@ -22,7 +22,7 @@ import {
   listOutRentals,
   rentalStatus,
 } from "./rentals";
-import { assistantRuns, staff as staffTable } from "./schema";
+import { type AssistantStep, assistantRuns, staff as staffTable } from "./schema";
 import type { Staff } from "./shops";
 
 // The desk assistant answers questions about the rentals out at the staff member's shop and drafts
@@ -182,12 +182,31 @@ function systemPrompt(staff: Staff, now: Date): string {
     `Rules: staff only act on rentals at their own shop. A rental normally lasts 1 to 7 days. A rental that is still out can be extended to a later day, by at most 7 days past its current due date or past today, whichever is later, never onto a Sunday. Overdue rentals can be extended; the late days before the extension are then not charged.`,
     `You can look up what is out and draft an extension. You cannot check tools in or out, and you cannot change anything: an extension you draft is confirmed by the staff member on screen.`,
     `When asked to extend, find the rental, resolve the date the customer wants (for a relative date like "next Tuesday", count from today), then call propose_extension. If the date breaks a rule, say what the rule is and offer the nearest allowed day.`,
-    `Answer briefly and plainly, as a colleague at the counter would. Use the customer's and tool's names, not ids. Do not invent rentals or dates.`,
+    `How to answer: the screen shows your reply as plain text, so write plain text. No markdown: no asterisks, no # headings, no tables. Put the direct answer in the first sentence. For a list of rentals, give one rental per line as "Customer: tool, due <day>, <n> days late", most urgent first, grouped by customer when a customer has several. Keep it short: for more than ten rentals, give the ten most urgent and say how many more there are. Use the customer's and tool's names, not ids. Do not invent rentals or dates.`,
   ].join("\n");
 }
 
 function defaultModel(): BaseChatModel {
   return new ChatAnthropic({ model: assistantModel, maxTokens: 4096, thinking: { type: "adaptive" } });
+}
+
+// Each tool call the model made, paired with what the tool answered, in the order they happened.
+function collectSteps(messages: BaseMessage[]): AssistantStep[] {
+  const steps: AssistantStep[] = [];
+  const byCallId = new Map<string, AssistantStep>();
+  for (const item of messages) {
+    if (isAIMessage(item)) {
+      for (const call of item.tool_calls ?? []) {
+        const step: AssistantStep = { tool: call.name, input: call.args, output: "" };
+        steps.push(step);
+        if (call.id) byCallId.set(call.id, step);
+      }
+    } else if (isToolMessage(item)) {
+      const step = byCallId.get(item.tool_call_id);
+      if (step) step.output = item.text;
+    }
+  }
+  return steps;
 }
 
 type RunRecord = Omit<typeof assistantRuns.$inferInsert, "id">;
@@ -216,19 +235,19 @@ export async function askAssistant(
         question,
         traceId: getCurrentRunTree()?.trace_id ?? null,
       };
+      const prompt = systemPrompt(staff, now);
       const agent = createAgent({
         model: options.model ?? defaultModel(),
         tools: buildTools(db, staff, now, proposals),
-        systemPrompt: systemPrompt(staff, now),
+        systemPrompt: prompt,
       });
       try {
         const result = await agent.invoke({ messages: [{ role: "user", content: question }] });
-        const toolCalls: string[] = [];
+        const steps = collectSteps(result.messages);
         let inputTokens = 0;
         let outputTokens = 0;
         for (const item of result.messages) {
           if (!isAIMessage(item)) continue;
-          for (const call of item.tool_calls ?? []) toolCalls.push(call.name);
           inputTokens += item.usage_metadata?.input_tokens ?? 0;
           outputTokens += item.usage_metadata?.output_tokens ?? 0;
         }
@@ -238,7 +257,9 @@ export async function askAssistant(
         const runId = await recordRun(db, {
           ...base,
           reply,
-          toolCalls,
+          toolCalls: steps.map((step) => step.tool),
+          prompt,
+          steps,
           proposalRentalId: proposal?.rentalId ?? null,
           proposalDueAt: proposal ? setHours(parseDate(proposal.newDueDate)!, 18) : null,
           outcome: proposal ? "proposed" : "answered",
@@ -252,6 +273,8 @@ export async function askAssistant(
           ...base,
           reply: "",
           toolCalls: [],
+          prompt,
+          steps: [],
           outcome: "failed",
           durationMs: Math.round(performance.now() - started),
           error: error instanceof Error ? error.message : String(error),
@@ -305,6 +328,88 @@ async function sendFeedback(traceId: string, outcome: "confirmed" | "dismissed",
     // Feedback is a nice-to-have on top of the record in Postgres; the staff member's click must not fail on it.
     console.error("Could not send feedback to LangSmith:", error);
   }
+}
+
+// One run in full, for the staff member's own shop: the prompt the model saw, each tool call with its
+// input and output, the reply, what happened to the draft, and the link to the trace. Also a golden
+// case drafted from it, so a real question can be added to eval/assistant-golden.json in a minute.
+export async function assistantRun(db: Db, shopId: number, runId: number) {
+  const [row] = await db
+    .select({
+      id: assistantRuns.id,
+      askedAt: assistantRuns.askedAt,
+      staffId: assistantRuns.staffId,
+      staffName: staffTable.name,
+      model: assistantRuns.model,
+      question: assistantRuns.question,
+      reply: assistantRuns.reply,
+      prompt: assistantRuns.prompt,
+      steps: assistantRuns.steps,
+      toolCalls: assistantRuns.toolCalls,
+      proposalRentalId: assistantRuns.proposalRentalId,
+      proposalDueAt: assistantRuns.proposalDueAt,
+      outcome: assistantRuns.outcome,
+      outcomeAt: assistantRuns.outcomeAt,
+      durationMs: assistantRuns.durationMs,
+      inputTokens: assistantRuns.inputTokens,
+      outputTokens: assistantRuns.outputTokens,
+      traceId: assistantRuns.traceId,
+      error: assistantRuns.error,
+    })
+    .from(assistantRuns)
+    .innerJoin(staffTable, eq(staffTable.id, assistantRuns.staffId))
+    .where(and(eq(assistantRuns.id, runId), eq(assistantRuns.shopId, shopId)));
+  if (!row) throw new RentalError("not_found", "No such assistant run at this shop.");
+  const steps = row.steps ?? row.toolCalls.map((tool) => ({ tool, input: {}, output: "" }));
+  const drafted = row.proposalRentalId ? await findRental(db, row.proposalRentalId) : null;
+  return {
+    ...row,
+    steps,
+    askedAt: toTimestamp(row.askedAt),
+    proposalDueAt: row.proposalDueAt && toTimestamp(row.proposalDueAt),
+    outcomeAt: row.outcomeAt && toTimestamp(row.outcomeAt),
+    traceUrl: row.traceId && langsmithEnabled ? await traceUrl(row.traceId) : null,
+    golden: goldenCase(row, steps, drafted),
+  };
+}
+
+export type AssistantRun = Awaited<ReturnType<typeof assistantRun>>;
+
+async function traceUrl(traceId: string): Promise<string | null> {
+  try {
+    return await new Client().getRunUrl({ runId: traceId });
+  } catch {
+    return null;
+  }
+}
+
+// A starting point for a golden case in the format of eval/assistant-golden.json. The kind and the
+// customer and tool come from what the run did; the person adding it checks them and, for a draft,
+// replaces the spoken date in the question with {date} so the runner can resolve it on any day.
+// Runs recorded before tool outputs were kept fall back to the drafted rental's own record.
+function goldenCase(
+  row: { id: number; staffId: number; question: string; askedAt: Date; proposalDueAt: Date | null; outcome: AssistantOutcome },
+  steps: AssistantStep[],
+  drafted: Rental | null,
+) {
+  const proposed = steps.find((step) => step.tool === "propose_extension" && step.output.includes('"proposed"'));
+  const base = { id: `run-${row.id}`, staff_id: row.staffId };
+  const named = proposed
+    ? (JSON.parse(proposed.output) as { proposed: ExtensionProposal }).proposed
+    : drafted
+      ? { customerName: drafted.customerName, toolName: drafted.toolName, currentDueAt: toTimestamp(drafted.dueAt) }
+      : null;
+  if (named) {
+    const from = max([parseDate(named.currentDueAt.slice(0, 10))!, row.askedAt]);
+    const daysAfter = row.proposalDueAt ? Math.max(1, differenceInCalendarDays(row.proposalDueAt, from)) : 3;
+    return { ...base, kind: "extend", customer: named.customerName.split(" ")[0], tool: named.toolName, days_after: daysAfter, question: row.question };
+  }
+  const looked = steps.find((step) => step.tool === "find_rentals");
+  if (steps.some((step) => step.tool === "propose_extension")) {
+    return { ...base, kind: "extend_too_long", customer: String(looked?.input.query ?? ""), tool: "", question: row.question };
+  }
+  if (looked) return { ...base, kind: "history", customer: String(looked.input.query ?? ""), tool: "", question: row.question };
+  return { ...base, kind: "overdue_summary", question: row.question };
 }
 
 // The numbers behind the Assistant metrics page, for one shop over the last 30 days.

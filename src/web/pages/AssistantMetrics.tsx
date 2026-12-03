@@ -37,8 +37,8 @@ export function AssistantMetrics() {
       <Title>Assistant metrics</Title>
       <h1>How the assistant is doing</h1>
       <p className="muted">
-        {staff.shopName}, the last 30 days. Each question is also a trace in LangSmith; the trace id is in the last
-        column. <Link to="/assistant">Back to the assistant</Link>
+        {staff.shopName}, the last 30 days. Open a question to see the prompt, every tool call and the reply; each is
+        also a trace in LangSmith. <Link to="/assistant">Back to the assistant</Link>
       </p>
 
       <div className="stats">
@@ -114,7 +114,9 @@ export function AssistantMetrics() {
               <tr key={run.id} className={run.outcome === "failed" ? "overdue" : undefined}>
                 <td>{dayAndTime(run.askedAt)}</td>
                 <td>{run.staffName}</td>
-                <td title={run.reply}>{run.question}</td>
+                <td>
+                  <Link to={`/assistant/runs/${run.id}`}>{run.question}</Link>
+                </td>
                 <td className="muted">{run.toolCalls.join(", ") || "none"}</td>
                 <td>
                   {OUTCOME_LABEL[run.outcome]}
