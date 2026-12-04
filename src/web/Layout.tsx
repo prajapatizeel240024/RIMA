@@ -1,16 +1,19 @@
-import { useQuery } from "@tanstack/react-query";
-import { Link, Navigate, Outlet, useLocation, useOutletContext } from "react-router";
+import { useIsFetching, useIsMutating, useQuery } from "@tanstack/react-query";
+import { Link, NavLink, Navigate, Outlet, useLocation, useOutletContext } from "react-router";
 import type { Staff } from "../server/shops";
 import { type RequestError, request } from "./request";
 
 export function Layout() {
   const location = useLocation();
   const session = useQuery({ queryKey: ["session"], queryFn: () => request<{ staff: Staff | null }>("/session") });
-  if (!session.data) return null;
+  // A thin bar across the top while anything is loading or saving, so a click always answers at once.
+  const busy = useIsFetching() + useIsMutating() > 0;
+  if (!session.data) return busy ? <div className="progress" /> : null;
   const { staff } = session.data;
   if (!staff && location.pathname !== "/") return <Navigate to="/" replace />;
   return (
     <>
+      {busy && <div className="progress" />}
       <header>
         <Link className="brand" to="/">
           Rental Desk
@@ -18,12 +21,12 @@ export function Layout() {
         {staff && (
           <>
             <nav>
-              <Link to="/shop">{staff.shopName}</Link>
-              <Link to="/check-out">Check out</Link>
-              <Link to="/customers">Customers</Link>
-              <Link to="/reports/late-fees">Late fees</Link>
-              <Link to="/assistant">Assistant</Link>
-              <Link to="/follow-ups">Follow-ups</Link>
+              <NavLink to="/shop">{staff.shopName}</NavLink>
+              <NavLink to="/check-out">Check out</NavLink>
+              <NavLink to="/customers">Customers</NavLink>
+              <NavLink to="/reports/late-fees">Late fees</NavLink>
+              <NavLink to="/assistant">Assistant</NavLink>
+              <NavLink to="/follow-ups">Follow-ups</NavLink>
             </nav>
             <span className="acting-as">
               Acting as {staff.name} · <Link to="/">Switch</Link>
@@ -32,7 +35,9 @@ export function Layout() {
         )}
       </header>
       <main>
-        <Outlet context={staff} />
+        <div className="page" key={location.pathname}>
+          <Outlet context={staff} />
+        </div>
       </main>
     </>
   );

@@ -49,7 +49,7 @@ export function Assistant() {
       {ask.data && (
         <>
           <h2>Answer</h2>
-          <p style={{ whiteSpace: "pre-wrap" }}>{ask.data.reply}</p>
+          <div className="answer">{ask.data.reply}</div>
           {ask.data.proposal && <Proposal key={ask.data.runId} runId={ask.data.runId} proposal={ask.data.proposal} />}
           {ask.data.traceId && (
             <p className="muted">
