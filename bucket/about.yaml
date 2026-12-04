@@ -7,6 +7,9 @@ bucket:
   backend: local folder            # BUCKET=file:./bucket in .env; this folder, relative to the project
   s3: not connected                # the same BUCKET setting would take s3://... once an adapter exists
   gcs: not connected
+  reseed: >-
+    npm run setup rebuilds the development database from nothing and empties users/ and agents/ with it,
+    because every version number comes from a counter in that database. Production never runs setup.
   rule: A file is written once and never changed. A version that was written is never rewritten; a name
     that already exists and holds something else is refused and the version stays owed in Postgres.
   layout:

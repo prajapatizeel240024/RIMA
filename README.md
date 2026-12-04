@@ -60,7 +60,7 @@ Or let `deploy.sh` do all of that in one go. `./deploy.sh` starts Postgres (Dock
 
 `docker compose up -d` starts Postgres 16 on port 54329.
 
-`npm run setup` is for local development. It rebuilds the database from nothing: it drops everything, applies the migrations, loads the data in `db/seed.sql`, and then moves every date forward by a whole number of weeks so that the newest check-out falls within the last 7 days.
+`npm run setup` is for local development. It rebuilds the database from nothing: it drops everything, applies the migrations, loads the data in `db/seed.sql`, and then moves every date forward by a whole number of weeks so that the newest check-out falls within the last 7 days. It also empties the `users/` and `agents/` folders of the bucket (see `BUCKET` in `.env.example`), since the record files are numbered by counters in the database being dropped.
 
 ## Database
 

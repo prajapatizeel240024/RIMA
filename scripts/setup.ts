@@ -3,12 +3,19 @@ import path from "node:path";
 import { count, max, sql } from "drizzle-orm";
 import { migrate } from "drizzle-orm/node-postgres/migrator";
 import { now } from "../src/server/clock";
+import { recordStoreRoot } from "../src/server/config";
 import { toTimestamp } from "../src/server/dates";
 import { db, migrationsFolder, pool } from "../src/server/db";
 import { rentals } from "../src/server/schema";
 
 const TABLES = ["rentals", "staff", "customers", "tools", "shops"];
 const seed = fs.readFileSync(path.join(import.meta.dirname, "..", "db", "seed.sql"), "utf8");
+
+// The record files belong to the database they were written for: every version number comes from a counter
+// in it. Rebuilding the database from nothing starts the numbering again, so the old files go with the old
+// database, or the writer would refuse the first new version of each actor as a file that already exists and
+// holds something else. Only users/ and agents/ are removed; about.yaml stays. Production never runs setup.
+for (const folder of ["users", "agents"]) fs.rmSync(path.join(recordStoreRoot, folder), { recursive: true, force: true });
 
 await db.execute(sql`drop schema if exists drizzle cascade`);
 await db.execute(sql`drop schema public cascade`);
