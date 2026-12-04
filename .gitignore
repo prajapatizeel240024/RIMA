@@ -2,3 +2,7 @@
 node_modules/
 dist/
 .claude/
+# The record files: one folder per staff member and per agent (RECORD_STORE). Data, not code.
+records/
+.records-test/
+.DS_Store

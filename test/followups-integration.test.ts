@@ -9,6 +9,7 @@ import type { Env } from "../src/server/http";
 import { listOutRentals } from "../src/server/rentals";
 import { followUps } from "../src/server/schema";
 import { type Staff, listStaff } from "../src/server/shops";
+import { forgetRecordsSince } from "./records-helpers";
 import { ScriptedChatModel } from "./scripted-model";
 
 // These tests need the development database (docker compose up -d, npm run setup). Without it they are
@@ -68,6 +69,7 @@ describe.skipIf(!databaseReachable)("the follow-up agent against the database", 
 
   afterAll(async () => {
     await db.delete(followUps).where(and(eq(followUps.model, "scripted"), gte(followUps.draftedAt, startedAt)));
+    await forgetRecordsSince(startedAt);
     await pool.end();
   });
 

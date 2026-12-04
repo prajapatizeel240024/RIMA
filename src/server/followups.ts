@@ -12,6 +12,7 @@ import { toDateValue, toTimestamp } from "./dates";
 import type { Db } from "./db";
 import { daysLate } from "./fees";
 import { mailConfigured, mailProvider, sendMail } from "./mail";
+import { kickRecordWriter, oweVersion } from "./records";
 import { type Rental, RentalError, findRentals, lastExtensionDate, listOutRentals } from "./rentals";
 import { type AssistantStep, customers, followUps, rentals, staff as staffTable } from "./schema";
 import { type Shop, type Staff, listShops } from "./shops";
@@ -222,8 +223,15 @@ async function draftForCustomer(db: Db, shop: Shop, candidate: Candidate, now: D
           error: error instanceof Error ? error.message : String(error),
         };
       }
-      const [row] = await db.insert(followUps).values(record).returning({ id: followUps.id });
-      return row.id;
+      // The follow-up row, and a version of the agent's record: it drafted, or failed to.
+      const id = await db.transaction(async (tx) => {
+        const [row] = await tx.insert(followUps).values(record).returning({ id: followUps.id });
+        const agent = { type: "agent", id: "follow-up-agent", model: record.model, prompt } as const;
+        await oweVersion(tx, agent, record.status === "drafted" ? "drafted_follow_up" : "failed_to_draft", "follow_ups", row.id, now);
+        return row.id;
+      });
+      kickRecordWriter(db);
+      return id;
     },
     {
       name: "rental_desk_follow_up",
@@ -360,7 +368,10 @@ export async function decideFollowUp(db: Db, staff: Staff, followUpId: number, d
 
   const reason = (decision.reason ?? "").trim() || null;
   if (decision.decision === "skipped") {
-    await db.update(followUps).set({ status: "skipped", decidedBy: staff.id, decidedAt: now, skipReason: reason }).where(eq(followUps.id, row.id));
+    await db.transaction(async (tx) => {
+      await tx.update(followUps).set({ status: "skipped", decidedBy: staff.id, decidedAt: now, skipReason: reason }).where(eq(followUps.id, row.id));
+      await oweVersion(tx, { type: "staff", id: staff.id }, "skipped_follow_up", "follow_ups", row.id, now);
+    });
   } else {
     if (!row.toEmail) throw new RentalError("no_email", "This customer has no email address on file. Call them instead, and skip the draft.");
     const subject = (decision.subject ?? row.subject).trim();
@@ -374,11 +385,16 @@ export async function decideFollowUp(db: Db, staff: Staff, followUpId: number, d
       await db.update(followUps).set({ error: message }).where(eq(followUps.id, row.id));
       throw new RentalError("send_failed", `The email was not sent: ${message}`);
     }
-    await db
-      .update(followUps)
-      .set({ status: "sent", subject, body, sentVia, decidedBy: staff.id, decidedAt: now, error: null })
-      .where(eq(followUps.id, row.id));
+    await db.transaction(async (tx) => {
+      await tx
+        .update(followUps)
+        .set({ status: "sent", subject, body, sentVia, decidedBy: staff.id, decidedAt: now, error: null })
+        .where(eq(followUps.id, row.id));
+      await oweVersion(tx, { type: "staff", id: staff.id }, "sent_follow_up", "follow_ups", row.id, now);
+    });
   }
+  // The staff member's record gets its version for the decision.
+  kickRecordWriter(db);
   if (row.traceId && langsmithEnabled) {
     const comment = `${staff.name} ${decision.decision} the follow-up email${reason ? `: ${reason}` : ""}`;
     void sendFeedback(row.traceId, "staff_approved", decision.decision === "approved" ? 1 : 0, comment);

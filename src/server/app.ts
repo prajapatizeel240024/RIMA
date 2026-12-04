@@ -28,6 +28,7 @@ import {
   listOutRentals,
   rentalStatus,
 } from "./rentals";
+import { checkRecords } from "./records";
 import { lateFeesByShopAndMonth } from "./reports";
 import { findStaff, listShops, listStaff } from "./shops";
 import { listTools } from "./tools";
@@ -223,6 +224,8 @@ export const app = new Hono<Env>()
   .get(`/assistant/runs/:id${ID}`, async (c) => {
     return c.json(await assistantRun(db, c.get("staff").shopId, Number(c.req.param("id"))));
   })
+  // The record check: every actor's versions written, nothing owed, every file as recorded.
+  .get("/records", async (c) => c.json(await checkRecords(db)))
   .get("/reports/late-fees", async (c) => {
     return c.json({ shops: await listShops(db), rows: await lateFeesByShopAndMonth(db) });
   })

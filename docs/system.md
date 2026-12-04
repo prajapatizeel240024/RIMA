@@ -35,7 +35,8 @@ Rental Desk is the counter system for Tallgrass Tool Rental's three shops: staff
 | Desk assistant | `src/server/assistant.ts` | A LangChain agent with four read-only tools over the staff member's shop. Drafts extensions; records every run; sends feedback. |
 | Follow-up agent | `src/server/followups.ts` | A LangChain agent with three tools per customer. Drafts emails; the window rule; decisions; sending. |
 | Mail | `src/server/mail.ts` | Gmail (SMTP, App Password) or Resend behind a few settings; the log when unset; a redirect address for trying it out. |
-| Database | `src/server/schema.ts`, `db/migrations` | Nine tables, Drizzle, numbered SQL migrations. |
+| Database | `src/server/schema.ts`, `db/migrations` | Eleven tables, Drizzle, numbered SQL migrations. |
+| The record | `src/server/records.ts`, `records/` | One folder per staff member and per agent, one numbered YAML file per action, written once. Postgres hands out the numbers; a writer fills the files after commit; a check reads them back. |
 | Evals | `eval/`, `scripts/eval-*.ts`, `src/server/evals.ts` | Two golden sets, two runners, one pure grader with a unit test; every run recorded for the Golden set page. |
 | Tests | `test/` | Unit tests for the rules and the grader; integration tests for both agents under a scripted model. |
 | Docs | `docs/`, `DECISIONS.md` | This map, the production plan, the API, the diagrams. |
@@ -49,6 +50,8 @@ The four tables that changed or arrived with this work. The other five (shops, s
 | `rental_extensions` | extension of a rental | `rental_id`, `extended_by` (staff), `extended_at`, `previous_due_at`, `new_due_at`, `reason`. The due date itself stays on `rentals`; this table is the history, append-only, with a check that each extension moves the date later. |
 | `assistant_runs` | question put to the desk assistant | who, when, shop, model, `question`, `reply`, `prompt` (the system prompt the model saw), `steps` (each tool call with input and output), `tool_calls`, the drafted rental and date if any, `outcome` (answered, proposed, confirmed, dismissed, failed), `outcome_at`, time, tokens, `trace_id`, `error`. |
 | `eval_runs` | golden case per eval run, both agents | `agent`, `experiment` (the same name LangSmith shows), `model`, `ran_at`, `case_id`, `kind`, `input`, `output`, `skipped`, `scores` (each check, 1 or 0), `pass`, `trace_id`, the assistant run it produced. |
+| `agents` | agent (`desk-assistant`, `follow-up-agent`) | `name`, `model`, `prompt_sha256` it last ran with, `record_version`. `staff` has a `record_version` too. |
+| `record_versions` | version of an actor's record | `actor_type`, `actor_id`, `version`, `action` (extension, asked_assistant, answered, proposal_confirmed, drafted_follow_up, sent_follow_up, …), `source_table` and `source_id` (the event row), `owed_at`; once written, `path`, `sha256`, `written_at`; else `error`. Unique on (actor, version) and on (actor, action, source), so a number is never used twice and an event gives an actor one version. |
 | `follow_ups` | email drafted for a customer with overdue tools at a shop | customer, shop, `rental_ids`, when, model, `to_email`, `subject`, `body`, `prompt`, `steps`, `status` (drafted, sent, skipped, failed), `decided_by`, `decided_at`, `sent_via` (gmail, resend or log), `skip_reason`, time, tokens, `trace_id`, `error`. |
 
 Both agent tables keep the prompt and every tool step, so "why did it say that?" is answered from the app's own record, without LangSmith.
@@ -123,3 +126,4 @@ Two views of the same runs. In the app, the metrics page reads the two tables an
 8. Skip reasons and the follow-up golden set and runner.
 9. Sending through Gmail, with a redirect address for trying it out.
 10. The Golden set page: every eval run kept in the app and shown as a grid, two runs side by side.
+11. The record nobody can edit: `agents`, `record_versions`, the version taken in the action's own transaction, the writer, the folder of YAML versions per actor, the check on the metrics page, tests.

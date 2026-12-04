@@ -47,7 +47,7 @@
     <text x="322" y="282" font-size="12" fill="#04342C">written_at   (null = still owed)</text>
     <text x="322" y="302" font-size="12" fill="#04342C">error</text>
     <text x="322" y="332" font-size="11" fill="#0F6E56">unique (actor_type, actor_id, version)</text>
-    <text x="322" y="350" font-size="11" fill="#0F6E56">unique (actor, source_table, source_id)</text>
+    <text x="322" y="350" font-size="11" fill="#0F6E56">unique (actor, action, source_table, source_id)</text>
     <text x="322" y="372" font-size="11" fill="#0F6E56">one version per actor per event, never two</text>
   </g>
 

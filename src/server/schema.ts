@@ -1,6 +1,6 @@
 import { format, parseISO } from "date-fns";
 import { sql } from "drizzle-orm";
-import { boolean, check, customType, index, integer, jsonb, pgTable, text, time } from "drizzle-orm/pg-core";
+import { boolean, check, customType, index, integer, jsonb, pgTable, text, time, unique } from "drizzle-orm/pg-core";
 
 // Drizzle's own timestamp type reads a value without a time zone as UTC. These columns hold local shop
 // time, so they are read and written in the time zone of the machine.
@@ -26,6 +26,9 @@ export const staff = pgTable(
       .notNull()
       .references(() => shops.id),
     role: text({ enum: ["counter", "shop_lead"] }).notNull(),
+    // How many versions of this person's record exist (see record_versions). Bumped inside the same
+    // transaction as the action it records, so a version number is never handed out twice.
+    recordVersion: integer("record_version").notNull().default(0),
   },
   (table) => [check("staff_role_check", sql`${table.role} in ('counter', 'shop_lead')`)],
 );
@@ -221,4 +224,43 @@ export const evalRuns = pgTable(
     shopId: integer("shop_id"),
   },
   (table) => [index("eval_runs_experiment_idx").on(table.agent, table.ranAt, table.experiment)],
+);
+
+// The two agents, as actors with a record of their own: each answer or draft is a version of the agent's
+// record, the same way each extension is a version of a staff member's. The model and prompt hash are the
+// ones the agent last ran with.
+export const agents = pgTable("agents", {
+  id: text({ enum: ["desk-assistant", "follow-up-agent"] }).primaryKey(),
+  name: text().notNull(),
+  model: text().notNull(),
+  promptSha256: text("prompt_sha256").notNull(),
+  recordVersion: integer("record_version").notNull().default(0),
+});
+
+// One row per version of an actor's record: owed inside the transaction that recorded the action, written
+// afterwards as a YAML file nobody edits (records/staff/7-maria-lopez/v0017.yaml). Postgres holds the facts
+// and hands out the version numbers; the files are the copy outside the database that stays as written.
+export const recordVersions = pgTable(
+  "record_versions",
+  {
+    id: integer().primaryKey().generatedByDefaultAsIdentity(),
+    actorType: text("actor_type", { enum: ["staff", "agent"] }).notNull(),
+    // staff.id as text, or agents.id
+    actorId: text("actor_id").notNull(),
+    version: integer().notNull(),
+    action: text().notNull(),
+    sourceTable: text("source_table").notNull(),
+    sourceId: integer("source_id").notNull(),
+    owedAt: localTimestamp("owed_at").notNull(),
+    // Filled in once the file is written. Null means the writer still owes it.
+    path: text(),
+    sha256: text(),
+    writtenAt: localTimestamp("written_at"),
+    error: text(),
+  },
+  (table) => [
+    unique("record_versions_one_number").on(table.actorType, table.actorId, table.version),
+    unique("record_versions_one_per_event").on(table.actorType, table.actorId, table.action, table.sourceTable, table.sourceId),
+    index("record_versions_owed_idx").on(table.writtenAt),
+  ],
 );

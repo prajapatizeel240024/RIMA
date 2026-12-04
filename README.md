@@ -31,6 +31,7 @@ Screens:
 - **Follow-ups**: the emails the follow-up agent drafted for customers with overdue tools, waiting for a staff member to approve, edit or skip. Approving sends; nothing else does. Also a button to run the agent now.
 - **Assistant metrics**: how the assistant is doing at your shop over the last 30 days: questions, drafts, how many were confirmed, failures, response times, tokens, and the recent questions. Each question opens a page with the prompt the model saw, every tool call with its input and output, the reply, and the question drafted as a golden case for the eval.
 - **Golden set**: every run of the two golden sets as a grid, cases down and checks across with the average per check, and any two runs side by side. It reads the app's own `eval_runs` table, so it needs no LangSmith account.
+- **The record**: on the metrics page, a check of the record files: every staff member and agent has a folder of numbered YAML files, one per action, written once and never edited. The check reads every file back and shows anything owed, changed or missing.
 
 ## Who uses Rental Desk
 
@@ -76,6 +77,8 @@ The database has nine tables.
 | `follow_ups` | One row per follow-up email the agent drafted for a customer with overdue tools: the draft, the prompt and tool calls behind it, and whether a staff member sent, edited or skipped it. |
 | `assistant_runs` | One row per question put to the assistant: who asked, the question and reply, the prompt the model saw and each tool call with its input and output, tokens and time, the drafted extension if any, and whether the staff member confirmed or dismissed it. |
 | `eval_runs` | One row per golden case per eval run, for both agents: the experiment name, model, the input and output, each check's score and pass or fail. The Golden set page reads this. |
+| `agents` | The two agents as actors with a record of their own: the model and prompt hash they last ran with, and their record version counter. |
+| `record_versions` | One row per version of an actor's record (`staff` has a `record_version` counter too): which actor, the version number, the action and the row it came from, and once written, the file's path, sha256 and time. The files themselves live outside the database, in `records/`, one folder per staff member and per agent; see [docs/production.md](docs/production.md#the-record-nobody-can-edit). |
 
 All times are local shop time, stored as `timestamp` without time zone. Rental Desk uses the clock and time zone of the machine it runs on.
 
@@ -100,5 +103,11 @@ npm run eval:assistant
 Runs the golden set in `eval/assistant-golden.json` against the real model and scores each case. `npm run eval:followups` does the same for the follow-up agent with `eval/followup-golden.json`: it picks customers from the seed data, has the agent draft, and checks every tool, amount and date in the email against the facts; `-- --from-skips` prints the drafts staff skipped, with their reasons, ready to become new cases. It needs the Anthropic key. Every run is kept in the app's `eval_runs` table and shown on the Golden set page (`/assistant/evals`); with the LangSmith key too, the run is also kept there as an experiment under the same name. `npm run eval:assistant -- --resolve` only prints the questions resolved against the current data. [docs/production.md](docs/production.md) explains the testing layers and how the assistant would run in production.
 
 `npm run typecheck` checks the types.
+
+```bash
+npm run records:check
+```
+
+The record check: for every staff member and agent, the versions written equal the counter, nothing is owed, and every file in `records/` still hashes to what was recorded. `npm run records:write` writes any file still owed (the server does this by itself every 30 seconds). `RECORD_STORE=file:<folder>` moves the folder.
 
 To run Rental Desk at a known time, set the environment variable `TEST_CLOCK`, for example to `2026-06-01T09:30:00`. Rental Desk and `npm run setup` then treat that as the current time, and a request can carry an `X-Test-Clock` header in the same format to set the time for that request. Without `TEST_CLOCK` the header is ignored.

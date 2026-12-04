@@ -1,4 +1,5 @@
 import fs from "node:fs";
+import path from "node:path";
 
 // Keys for the desk assistant live in .env, which is not committed. See .env.example.
 if (fs.existsSync(".env")) process.loadEnvFile(".env");
@@ -23,6 +24,18 @@ export const gmailAppPassword = process.env.GMAIL_APP_PASSWORD || null;
 export const mailFrom = process.env.FOLLOW_UP_EMAIL_FROM || null;
 export const resendApiKey = process.env.RESEND_API_KEY || null;
 export const mailRedirectTo = process.env.MAIL_REDIRECT_TO || null;
+
+// Where the record files go: one folder per staff member and per agent, one numbered YAML file per action,
+// never edited (see records.ts). RECORD_STORE=file:<folder>, relative to the working directory. The folder is
+// the bucket; an S3 adapter behind the same setting is the next step (docs/production.md).
+const recordStoreSetting = process.env.RECORD_STORE || "file:./records";
+if (!recordStoreSetting.startsWith("file:")) {
+  throw new Error(`RECORD_STORE must be file:<folder>; "${recordStoreSetting}" is not supported yet.`);
+}
+export const recordStoreRoot = path.resolve(recordStoreSetting.slice("file:".length));
+// The writer runs by itself after each action. RECORD_WRITER=manual turns that off: the tests set it, and
+// call the writer when they want it; `npm run records:write` writes what is owed by hand.
+export const recordWriterAuto = process.env.RECORD_WRITER !== "manual";
 
 export const port = 4301;
 

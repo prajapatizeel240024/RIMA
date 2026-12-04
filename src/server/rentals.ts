@@ -4,6 +4,7 @@ import { alias } from "drizzle-orm/pg-core";
 import { parseDate } from "./dates";
 import type { Db } from "./db";
 import { lateFeeCents } from "./fees";
+import { kickRecordWriter, oweVersion } from "./records";
 import { customers, rentalExtensions, rentals, shops, staff as staffTable, tools } from "./schema";
 import type { Staff } from "./shops";
 
@@ -268,7 +269,7 @@ export async function extendRental(
   at: Date,
 ): Promise<boolean> {
   const date = parseDate(extension.dueDate);
-  return db.transaction(async (tx) => {
+  const extended = await db.transaction(async (tx) => {
     const [rental] = await tx
       .select({ shopId: rentals.shopId, dueAt: rentals.dueAt, checkedInAt: rentals.checkedInAt })
       .from(rentals)
@@ -288,16 +289,23 @@ export async function extendRental(
       .set({ dueAt: closingTimeOn(extension.dueDate, rental.shopId) })
       .where(eq(rentals.id, rentalId))
       .returning({ dueAt: rentals.dueAt });
-    await tx.insert(rentalExtensions).values({
-      rentalId,
-      extendedAt: at,
-      extendedBy: staff.id,
-      previousDueAt: rental.dueAt,
-      newDueAt: updated.dueAt,
-      reason: cleanText(extension.reason),
-    });
+    const [recorded] = await tx
+      .insert(rentalExtensions)
+      .values({
+        rentalId,
+        extendedAt: at,
+        extendedBy: staff.id,
+        previousDueAt: rental.dueAt,
+        newDueAt: updated.dueAt,
+        reason: cleanText(extension.reason),
+      })
+      .returning({ id: rentalExtensions.id });
+    // The person's record gets its next version in the same transaction, under the same lock.
+    await oweVersion(tx, { type: "staff", id: staff.id }, "extension", "rental_extensions", recorded.id, at);
     return true;
   });
+  if (extended) kickRecordWriter(db);
+  return extended;
 }
 
 export function listExtensions(db: Db, rentalIds: number[]) {

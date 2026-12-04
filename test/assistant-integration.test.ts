@@ -10,6 +10,7 @@ import type { Env } from "../src/server/http";
 import { extensionProblem, findRental, listExtensions, listOutRentals } from "../src/server/rentals";
 import { assistantRuns, rentalExtensions, rentals } from "../src/server/schema";
 import { findStaff } from "../src/server/shops";
+import { forgetRecordsSince } from "./records-helpers";
 import { ScriptedChatModel } from "./scripted-model";
 
 // These tests need the development database (docker compose up -d, npm run setup). Without it they are
@@ -42,6 +43,7 @@ describe.skipIf(!databaseReachable)("the assistant against the database", () => 
 
   afterAll(async () => {
     await db.delete(assistantRuns).where(gte(assistantRuns.askedAt, startedAt));
+    await forgetRecordsSince(startedAt);
     await pool.end();
   });
 

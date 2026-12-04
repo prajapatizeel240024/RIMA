@@ -2,6 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Link } from "react-router";
 import type { AssistantMetrics as AssistantNumbers } from "../../server/assistant";
 import type { FollowUpMetrics } from "../../server/followups";
+import type { RecordCheck } from "../../server/records";
 
 type Metrics = AssistantNumbers & { followUps: FollowUpMetrics };
 import { Problem, Title, useStaff } from "../Layout";
@@ -30,6 +31,7 @@ export function AssistantMetrics() {
     queryKey: ["assistant-metrics", staff.shopId],
     queryFn: () => request("/assistant/metrics"),
   });
+  const records = useQuery<RecordCheck, RequestError>({ queryKey: ["records"], queryFn: () => request("/records") });
   if (metrics.error) return <Problem error={metrics.error} />;
   if (!metrics.data) return null;
   const { totals, toolUse, byDay, recent, followUps } = metrics.data;
@@ -65,6 +67,18 @@ export function AssistantMetrics() {
         <Stat label="Waiting" value={String(followUps.pending)} note="for a decision" />
         <Stat label="Failed" value={String(followUps.failed)} note="no draft produced" />
       </div>
+
+      <h2>The record</h2>
+      <p className="muted">
+        Every action by a staff member or an agent is a numbered YAML file in that actor's folder, written once and never
+        edited. Postgres hands out the numbers inside the same transaction as the action; this check reads every file
+        back. {records.data && <>Folder: <code>{records.data.store}</code></>}
+      </p>
+      {records.error ? (
+        <Problem error={records.error} />
+      ) : records.data && (
+        <RecordTable check={records.data} />
+      )}
 
       <h2>Questions per day</h2>
       <table className="days">
@@ -164,5 +178,44 @@ function Stat({ label, value, note }: { label: string; value: string; note?: str
       <div className="stat-value">{value}</div>
       {note && <div className="muted small">{note}</div>}
     </div>
+  );
+}
+
+function RecordTable({ check }: { check: RecordCheck }) {
+  const active = check.actors.filter((actor) => actor.expected > 0 || actor.written > 0 || actor.owed > 0);
+  if (active.length === 0) return <p className="muted">No actions recorded yet. The first extension, question or follow-up writes the first file.</p>;
+  return (
+    <table>
+      <thead>
+        <tr>
+          <th>Actor</th>
+          <th>Folder</th>
+          <th>Versions</th>
+          <th>State</th>
+        </tr>
+      </thead>
+      <tbody>
+        {active.map((actor) => {
+          const problems = [
+            actor.owed > 0 ? `${plural(actor.owed, "file")} still owed` : null,
+            actor.written !== actor.expected && actor.owed === 0 ? `${actor.written} written of ${actor.expected}` : null,
+            ...actor.mismatched.map((file) => `${file} changed or missing`),
+            ...actor.errors.map((item) => `v${item.version}: ${item.error}`),
+          ].filter(Boolean);
+          return (
+            <tr key={`${actor.actorType}-${actor.actorId}`} className={actor.ok ? undefined : "overdue"}>
+              <td>{actor.name}</td>
+              <td>
+                <code>{actor.folder}/</code>
+              </td>
+              <td>
+                {actor.written} of {actor.expected}
+              </td>
+              <td className={actor.ok ? "muted" : "late"}>{actor.ok ? "complete, every file as written" : problems.join("; ")}</td>
+            </tr>
+          );
+        })}
+      </tbody>
+    </table>
   );
 }

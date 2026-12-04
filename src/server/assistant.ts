@@ -12,6 +12,7 @@ import { assistantModel, langsmithEnabled } from "./config";
 import { parseDate, toDateValue, toTimestamp } from "./dates";
 import type { Db } from "./db";
 import { daysLate } from "./fees";
+import { kickRecordWriter, oweVersion } from "./records";
 import {
   type Rental,
   RentalError,
@@ -211,9 +212,17 @@ export function collectSteps(messages: BaseMessage[]): AssistantStep[] {
 
 type RunRecord = Omit<typeof assistantRuns.$inferInsert, "id">;
 
+// The run row, and a version of each actor's record: the staff member asked, the agent answered (or failed).
 async function recordRun(db: Db, record: RunRecord): Promise<number> {
-  const [row] = await db.insert(assistantRuns).values(record).returning({ id: assistantRuns.id });
-  return row.id;
+  const id = await db.transaction(async (tx) => {
+    const [row] = await tx.insert(assistantRuns).values(record).returning({ id: assistantRuns.id });
+    await oweVersion(tx, { type: "staff", id: record.staffId }, "asked_assistant", "assistant_runs", row.id, record.askedAt);
+    const agent = { type: "agent", id: "desk-assistant", model: record.model, prompt: record.prompt ?? "" } as const;
+    await oweVersion(tx, agent, record.outcome === "failed" ? "failed_to_answer" : "answered", "assistant_runs", row.id, record.askedAt);
+    return row.id;
+  });
+  kickRecordWriter(db);
+  return id;
 }
 
 export async function askAssistant(
@@ -302,12 +311,24 @@ export async function recordOutcome(
   now: Date,
 ): Promise<void> {
   const [run] = await db
-    .select({ id: assistantRuns.id, traceId: assistantRuns.traceId, proposalRentalId: assistantRuns.proposalRentalId })
+    .select({
+      id: assistantRuns.id,
+      traceId: assistantRuns.traceId,
+      proposalRentalId: assistantRuns.proposalRentalId,
+      model: assistantRuns.model,
+      prompt: assistantRuns.prompt,
+    })
     .from(assistantRuns)
     .where(and(eq(assistantRuns.id, runId), eq(assistantRuns.staffId, staff.id)));
   if (!run) throw new RentalError("not_found", "No such assistant run.");
   if (!run.proposalRentalId) return;
-  await db.update(assistantRuns).set({ outcome, outcomeAt: now }).where(eq(assistantRuns.id, run.id));
+  await db.transaction(async (tx) => {
+    await tx.update(assistantRuns).set({ outcome, outcomeAt: now }).where(eq(assistantRuns.id, run.id));
+    await oweVersion(tx, { type: "staff", id: staff.id }, outcome === "confirmed" ? "confirmed_proposal" : "dismissed_proposal", "assistant_runs", run.id, now);
+    const agent = { type: "agent", id: "desk-assistant", model: run.model, prompt: run.prompt ?? "" } as const;
+    await oweVersion(tx, agent, outcome === "confirmed" ? "proposal_confirmed" : "proposal_dismissed", "assistant_runs", run.id, now);
+  });
+  kickRecordWriter(db);
   if (run.traceId && langsmithEnabled) {
     void sendFeedback(run.traceId, "staff_confirmed", outcome === "confirmed" ? 1 : 0, `${staff.name} ${outcome} the drafted extension`);
   }

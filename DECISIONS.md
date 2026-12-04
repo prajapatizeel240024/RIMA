@@ -66,7 +66,7 @@ Decisions behind it:
 - A general change log for rentals (edits, check-ins, extensions in one table). It would be more useful to a shop manager, but the request was specific and the time box was short. The extensions table can be folded into such a log later.
 - A configurable rules layer, with the limits in a config file. The shops share one policy, the limits are two constants, and a policy that varied per shop would belong in a column on `shops`, not in a file.
 - Showing extensions on the customer's rental history. Left out to keep the change focused; the Rental screen has them.
-- A record outside the database that nobody can edit: one folder of numbered YAML versions per staff member and per agent, written once after each action, with Postgres handing out the version numbers under the same lock as the rules. Designed, with the drawing, in [docs/production.md](docs/production.md#the-record-nobody-can-edit); not built, because the ask was the extension and the database rows already name a person for every action.
+- An S3 or GCS adapter for the record files. The record nobody can edit (one folder of numbered YAML versions per staff member and per agent, written once after each action, with Postgres handing out the numbers under the same lock as the rules) is built and runs on a local folder; the bucket adapter sits behind the same `RECORD_STORE` setting and is described in [docs/production.md](docs/production.md#the-record-nobody-can-edit).
 
 ## How it was verified
 
