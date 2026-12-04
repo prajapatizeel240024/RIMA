@@ -124,11 +124,13 @@ export function defaultDueDate(today: Date): Date {
 
 // The due date rule for checking out and for editing. An edit passes the rental's current due date too: a rental
 // that has been extended is due later than the week a rental normally lasts, and saving the edit form must not
-// reject the due date it already has.
-export function dueDateProblem(dueDate: string, checkedOutAt: Date, currentDueAt?: Date): string | null {
+// reject the due date it already has. Once a rental has been extended, its due date changes only by extending
+// again: an edit that moved it would contradict the last extension row and leave no record of who moved it.
+export function dueDateProblem(dueDate: string, checkedOutAt: Date, currentDueAt?: Date, extended = false): string | null {
   const date = parseDate(dueDate);
   if (!date) return "Choose a due date.";
   if (currentDueAt && isSameDay(date, currentDueAt)) return null;
+  if (extended) return "This rental has been extended, so its due date now changes only by extending it again.";
   const days = differenceInCalendarDays(date, checkedOutAt);
   if (days < 1 || days > MAX_RENTAL_DAYS) {
     const rule = `A rental lasts 1 to ${MAX_RENTAL_DAYS} days from the day it is checked out.`;
@@ -226,7 +228,8 @@ export interface RentalEdit {
 
 export async function editRental(db: Db, staff: Staff, rentalId: number, edit: RentalEdit): Promise<void> {
   const rental = await findOutRental(db, staff, rentalId);
-  const problem = dueDateProblem(edit.dueDate, rental.checkedOutAt, rental.dueAt);
+  const extended = (await db.$count(rentalExtensions, eq(rentalExtensions.rentalId, rentalId))) > 0;
+  const problem = dueDateProblem(edit.dueDate, rental.checkedOutAt, rental.dueAt, extended);
   if (problem) throw new RentalError("invalid_due_date", problem);
 
   const updated = await db

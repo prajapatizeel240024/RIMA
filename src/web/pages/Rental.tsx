@@ -81,6 +81,7 @@ export function Rental() {
         <EditForm
           key={`${rental.dueAt} ${rental.poNumber} ${rental.note}`}
           rental={rental}
+          extended={extensions.length > 0}
           onSave={(body) => change.mutate({ method: "PUT", path: "", body })}
         />
       )}
@@ -162,7 +163,8 @@ function ExtendForm({ page, onExtend }: { page: RentalPage; onExtend: (extend: E
 
 type Edit = { dueDate: string; poNumber: string; note: string };
 
-function EditForm({ rental, onSave }: { rental: RentalView; onSave: (edit: Edit) => void }) {
+// Once a rental has been extended its due date changes only by extending again, so the field is read-only here.
+function EditForm({ rental, extended, onSave }: { rental: RentalView; extended: boolean; onSave: (edit: Edit) => void }) {
   const [edit, setEdit] = useState<Edit>({
     dueDate: rental.dueAt.slice(0, 10),
     poNumber: rental.poNumber ?? "",
@@ -181,9 +183,12 @@ function EditForm({ rental, onSave }: { rental: RentalView; onSave: (edit: Edit)
           <input
             type="date"
             required
+            readOnly={extended}
+            title={extended ? "This rental has been extended, so its due date now changes only by extending it again." : undefined}
             value={edit.dueDate}
             onChange={(event) => setEdit({ ...edit, dueDate: event.target.value })}
           />
+          {extended && <small>Extended: the due date changes only by extending again.</small>}
         </label>
         <label>
           PO number

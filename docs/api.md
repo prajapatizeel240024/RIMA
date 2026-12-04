@@ -112,7 +112,7 @@ Replaces the editable fields of a rental that is still out.
 { "due_date": "2026-12-02", "po_number": "PO-48213", "note": "Fuel can loaned." }
 ```
 
-All three fields are required and all three are replaced; send null to clear `po_number` or `note`. The due date rules apply to `due_date`: it must be 1 to 7 days after the check-out date, or the rental's current due date, so that sending back the form of an extended rental keeps its due date. To move a due date further out, extend the rental. Returns 200 with the rental, or 409 `already_returned`.
+All three fields are required and all three are replaced; send null to clear `po_number` or `note`. The due date rules apply to `due_date`: it must be 1 to 7 days after the check-out date, or the rental's current due date, so that sending back the form of an extended rental keeps its due date. Once a rental has been extended, its due date can only be kept by this endpoint, not moved: 422 `invalid_due_date` otherwise, so the extension history and the due date cannot disagree. To move a due date further out, extend the rental. Returns 200 with the rental, or 409 `already_returned`.
 
 ### POST /v1/rentals/:id/extend
 

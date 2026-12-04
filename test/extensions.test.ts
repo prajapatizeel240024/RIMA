@@ -56,6 +56,15 @@ test("editing an extended rental may keep its due date, even past the week", () 
   expect(dueDateProblem("2026-06-12", checkedOutMonday, extendedTo)).toBeNull();
 });
 
+test("once extended, an edit may keep the due date but not move it either way", () => {
+  const extendedTo = new Date(2026, 5, 12, 18, 0);
+  expect(dueDateProblem("2026-06-12", checkedOutMonday, extendedTo, true)).toBeNull();
+  expect(dueDateProblem("2026-06-04", checkedOutMonday, extendedTo, true)).toMatch(/extending it again/);
+  expect(dueDateProblem("2026-06-11", checkedOutMonday, extendedTo, true)).toMatch(/extending it again/);
+  // A rental that was never extended keeps the ordinary edit rule.
+  expect(dueDateProblem("2026-06-04", checkedOutMonday, dueFriday, false)).toBeNull();
+});
+
 test("editing cannot push the due date past the week; that is what extending is for", () => {
   const extendedTo = new Date(2026, 5, 12, 18, 0);
   expect(dueDateProblem("2026-06-13", checkedOutMonday, extendedTo)).toMatch(/extend the rental/);
