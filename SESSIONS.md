@@ -26,7 +26,7 @@ Active time counts stretches where messages were less than 20 minutes apart, so 
 I asked the agent to clone the project, then to explain what the brief asks for and where the difficulty is. It read `README.md`, `CANDIDATE.md`, the API doc and the kiosk traffic sample and named three constraints: the kiosks cannot be updated and send the whole edit form back on every save, they resend any request after 5 seconds, and the due date is read by fees, overdue status and the Shop list. I asked for the design as a drawing.
 
 **13:41 to 14:23. Design choice and build.**
-I asked how the audit design compared with a private project of mine. That passage is removed from the export and noted in `SESSIONS.md`; nothing about Rental Desk was removed. Out of the options the agent laid out, I chose the **narrow, append-only `rental_extensions` table**.
+I asked how the audit design compared with a private project of mine. That passage is removed from the export by `scripts/redact-private.mjs` and replaced with a visible note; nothing about Rental Desk was removed. Out of the options the agent laid out, I chose the **narrow, append-only `rental_extensions` table**.
 
 What was built:
 
