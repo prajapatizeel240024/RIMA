@@ -35,7 +35,7 @@ Rental Desk is the counter system for Tallgrass Tool Rental's three shops: staff
 | Desk assistant | `src/server/assistant.ts` | A LangChain agent with four read-only tools over the staff member's shop. Drafts extensions; records every run; sends feedback. |
 | Follow-up agent | `src/server/followups.ts` | A LangChain agent with three tools per customer. Drafts emails; the window rule; decisions; sending. |
 | Mail | `src/server/mail.ts` | Gmail (SMTP, App Password) or Resend behind a few settings; the log when unset; a redirect address for trying it out. |
-| Database | `src/server/schema.ts`, `db/schema.sql`, `db/seed.sql` | Eleven tables, Drizzle for queries, one schema file that is safe to run again, one seed file. |
+| Database | `src/server/schema.ts`, `db/migrations`, `db/seed.sql` | Eleven tables, Drizzle, numbered SQL migrations; `db/schema.sql` is a reference copy of the whole schema for reading. |
 | The record | `src/server/records.ts`, `bucket/` | One folder per staff member and per agent, one numbered YAML file per action, written once. Postgres hands out the numbers; a writer fills the files after commit; a check reads them back. |
 | Evals | `eval/`, `scripts/eval-*.ts`, `src/server/evals.ts` | Two golden sets, two runners, one pure grader with a unit test; every run recorded for the Golden set page. |
 | Tests | `test/` | Unit tests for the rules and the grader; integration tests for both agents under a scripted model. |

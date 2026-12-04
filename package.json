@@ -12,6 +12,7 @@
     "build": "vite build",
     "start": "tsx src/server/index.ts",
     "migrate": "tsx scripts/migrate.ts",
+    "generate": "drizzle-kit generate",
     "setup": "tsx scripts/setup.ts",
     "test": "vitest run",
     "eval:assistant": "tsx scripts/eval-assistant.ts",
@@ -49,6 +50,7 @@
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.3.0",
     "concurrently": "^10.0.7",
+    "drizzle-kit": "^0.31.11",
     "typescript": "^7.0.2",
     "vite": "^8.4.0",
     "vitest": "^5.1.2"

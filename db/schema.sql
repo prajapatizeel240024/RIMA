@@ -1,7 +1,8 @@
--- The whole schema of Rental Desk in one file, safe to run again and again: every statement creates
--- what is missing and leaves what is there. `npm run migrate` runs it on a database that already has
--- tables; `npm run setup` runs it on an empty one and then loads seed.sql. The ORM's view of the same
--- tables is src/server/schema.ts; change both together.
+-- A reference copy of the whole schema of Rental Desk in one file, for reading: Rima's five tables first,
+-- then each part in the order it was added. What actually runs is db/migrations/, the numbered files
+-- applied in order by `npm run migrate` (`npm run generate` writes the next one from src/server/schema.ts).
+-- Every statement here creates what is missing and leaves what is there, so the file can also be run
+-- on its own; when a migration is added, this copy is updated too.
 --
 -- The parts are in the order they were added, so the history still reads top to bottom.
 

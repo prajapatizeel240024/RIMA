@@ -1,9 +1,10 @@
 import fs from "node:fs";
 import path from "node:path";
 import { count, max, sql } from "drizzle-orm";
+import { migrate } from "drizzle-orm/node-postgres/migrator";
 import { now } from "../src/server/clock";
 import { toTimestamp } from "../src/server/dates";
-import { applySchema, db, pool } from "../src/server/db";
+import { db, migrationsFolder, pool } from "../src/server/db";
 import { rentals } from "../src/server/schema";
 
 const TABLES = ["rentals", "staff", "customers", "tools", "shops"];
@@ -12,7 +13,7 @@ const seed = fs.readFileSync(path.join(import.meta.dirname, "..", "db", "seed.sq
 await db.execute(sql`drop schema if exists drizzle cascade`);
 await db.execute(sql`drop schema public cascade`);
 await db.execute(sql`create schema public`);
-await applySchema(db);
+await migrate(db, { migrationsFolder });
 
 const weeks = await db.transaction(async (tx) => {
   await tx.execute(sql.raw(seed));

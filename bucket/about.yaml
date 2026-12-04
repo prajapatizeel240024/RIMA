@@ -89,13 +89,13 @@ how_data_is_stored:
   postgres:
     role: the system of record. The rules (7 days, no Sunday, safe to repeat, the lock on the rental) run
       in one transaction there, and the version numbers are taken in that same transaction.
-    given_by_rima: [shops, staff, customers, tools, rentals]      # db/schema.sql, the first part, and db/seed.sql
+    given_by_rima: [shops, staff, customers, tools, rentals]      # db/migrations/0000_initial.sql and db/seed.sql
     added: [rental_extensions, assistant_runs, follow_ups, eval_runs, agents, record_versions]
     counters: staff.record_version and agents.record_version, bumped under the row lock, so a number is
       never handed out twice (four extensions at once come out v1, v2, v3, v4)
     record_versions: one row per version, owed first (path, sha256 and written_at null), then filled in by
       the writer; unique on (actor, version) and on (actor, action, source row)
-    schema: db/schema.sql, one file safe to run again; db/seed.sql, the data
+    schema: db/migrations, numbered and applied in order; db/schema.sql, a reference copy for reading; db/seed.sql, the data
   bucket:
     role: the copy outside the database that stays as written; for people, and for audits
     written_by: a writer that runs right after each commit and again every 30 seconds (npm run

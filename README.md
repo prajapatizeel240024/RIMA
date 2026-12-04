@@ -60,7 +60,7 @@ Or let `deploy.sh` do all of that in one go. `./deploy.sh` starts Postgres (Dock
 
 `docker compose up -d` starts Postgres 16 on port 54329.
 
-`npm run setup` is for local development. It rebuilds the database from nothing: it drops everything, runs `db/schema.sql`, loads the data in `db/seed.sql`, and then moves every date forward by a whole number of weeks so that the newest check-out falls within the last 7 days.
+`npm run setup` is for local development. It rebuilds the database from nothing: it drops everything, applies the migrations, loads the data in `db/seed.sql`, and then moves every date forward by a whole number of weeks so that the newest check-out falls within the last 7 days.
 
 ## Database
 
@@ -84,7 +84,7 @@ All times are local shop time, stored as `timestamp` without time zone. Rental D
 
 ### Changing the schema
 
-The database is two files: `db/schema.sql`, the whole schema, and `db/seed.sql`, the data. Every statement in `schema.sql` creates what is missing and leaves what is there (`CREATE TABLE IF NOT EXISTS`, `ADD COLUMN IF NOT EXISTS`, a constraint only when its name is not yet known), so `npm run migrate` runs the same file on a database that already has tables and does nothing when there is nothing to add. The parts of the file are in the order they were added, Rima's five tables first, so the history still reads top to bottom. The ORM's view of the same tables is `src/server/schema.ts`; to change the schema, change both.
+The tables are defined with Drizzle in `src/server/schema.ts`. The schema is built by the numbered SQL files in `db/migrations/`, applied in order, and Drizzle records which have been applied. `npm run migrate` applies the ones that are pending and does nothing when there are none. To change the schema, change `schema.ts` and run `npm run generate`, which writes the next numbered file. `db/schema.sql` is a reference copy of the whole schema in one file, Rima's five tables first, for reading; the migrations are what runs, so when a migration is added, the copy is updated too.
 
 The shops' database holds their live data and is never rebuilt from the seed. A new version of Rental Desk is put in place there by running `npm install`, `npm run build`, `npm run migrate`, then `npm start`, which serves the built screens and the API on port 4301.
 
