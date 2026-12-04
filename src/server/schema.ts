@@ -238,7 +238,7 @@ export const agents = pgTable("agents", {
 });
 
 // One row per version of an actor's record: owed inside the transaction that recorded the action, written
-// afterwards as a YAML file nobody edits (records/staff/7-maria-lopez/v0017.yaml). Postgres holds the facts
+// afterwards as a YAML file nobody edits (bucket/users/7-maria-lopez/v0017.yaml). Postgres holds the facts
 // and hands out the version numbers; the files are the copy outside the database that stays as written.
 export const recordVersions = pgTable(
   "record_versions",

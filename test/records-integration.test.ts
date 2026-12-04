@@ -17,7 +17,7 @@ import { forgetRecordsSince } from "./records-helpers";
 import { ScriptedChatModel } from "./scripted-model";
 
 // These tests need the development database (docker compose up -d, npm run setup). Without it they are
-// skipped. The record files go to .records-test (see vite.config.ts), never to records/.
+// skipped. The record files go to .bucket-test (see vite.config.ts), never to bucket/.
 const databaseReachable = await pool.query("select 1").then(
   () => true,
   () => false,

@@ -2,7 +2,8 @@
 node_modules/
 dist/
 .claude/
-# The record files: one folder per staff member and per agent (RECORD_STORE). Data, not code.
-records/
-.records-test/
+# The bucket: the record files, one folder per user and per agent (BUCKET). Data, not code; about.yaml is the map.
+bucket/*
+!bucket/about.yaml
+.bucket-test/
 .DS_Store

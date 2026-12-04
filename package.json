@@ -16,7 +16,6 @@
     "test": "vitest run",
     "eval:assistant": "tsx scripts/eval-assistant.ts",
     "typecheck": "tsc --noEmit",
-    "generate": "drizzle-kit generate",
     "followups:draft": "tsx scripts/draft-followups.ts",
     "eval:followups": "tsx scripts/eval-followups.ts",
     "records:write": "tsx scripts/records.ts write",
@@ -50,7 +49,6 @@
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.3.0",
     "concurrently": "^10.0.7",
-    "drizzle-kit": "^0.31.11",
     "typescript": "^7.0.2",
     "vite": "^8.4.0",
     "vitest": "^5.1.2"

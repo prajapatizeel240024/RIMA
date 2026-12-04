@@ -98,12 +98,12 @@ install_deps() {
   npm install --no-fund --no-audit
 }
 
-# A database with no tables yet is seeded; one that has them only gets pending migrations.
+# A database with no tables yet is seeded; one that has them only gets what db/schema.sql adds.
 prepare_database() {
   local has_tables
   has_tables="$("$(psql_cmd)" -h localhost -p "$PG_PORT" -U "$PG_USER" -d "$PG_DB" -tAc "select to_regclass('public.shops') is not null")"
   if [ "$has_tables" = "t" ]; then
-    say "Applying pending migrations"
+    say "Bringing the schema up to date"
     npm run --silent migrate
   else
     say "Loading the seed data"

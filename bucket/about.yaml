@@ -1,0 +1,108 @@
+# The bucket: the record nobody can edit. This file is the map of everything in here, how it gets here,
+# how the two agents act, and how the data behind it is stored. Everything else in this folder is written
+# by the app and never edited by hand.
+
+bucket:
+  what: One folder per actor (a user or an agent), one numbered YAML file per action, written once.
+  backend: local folder            # BUCKET=file:./bucket in .env; this folder, relative to the project
+  s3: not connected                # the same BUCKET setting would take s3://... once an adapter exists
+  gcs: not connected
+  rule: A file is written once and never changed. A version that was written is never rewritten; a name
+    that already exists and holds something else is refused and the version stays owed in Postgres.
+  layout:
+    users/<staff id>-<name>/:     one folder per staff member, e.g. users/3-priya-raman/
+    agents/<agent id>/:           one folder per agent, agents/desk-assistant/ and agents/follow-up-agent/
+    <folder>/v0001.yaml, v0002.yaml, ...:  one file per action, numbered in the order the actor acted
+    <folder>/latest.yaml:         a copy of the newest version, for a quick look
+    about.yaml:                   this file, the only one a person writes
+
+actors:
+  user:
+    who: a staff member at one shop, signed in at the counter (the staff table)
+    actions:
+      extension: pushed a rental's due date out, from the Extend form or by confirming the assistant's draft
+      asked_assistant: put a question to the desk assistant
+      confirmed_proposal: confirmed an extension the assistant drafted (the extension itself is its own version)
+      dismissed_proposal: dismissed an extension the assistant drafted
+      sent_follow_up: approved a follow-up email, which was then sent
+      skipped_follow_up: skipped a follow-up email, with a reason in their words
+  agent:
+    who: one of the two agents below (the agents table), with the model and prompt hash it last ran with
+    actions:
+      answered: the desk assistant answered a question
+      failed_to_answer: the model raised an error; the question is recorded with the error
+      proposal_confirmed: a staff member confirmed what the desk assistant drafted
+      proposal_dismissed: a staff member dismissed it
+      drafted_follow_up: the follow-up agent drafted an email for a customer with overdue tools
+      failed_to_draft: the follow-up agent finished without a draft
+
+one_event_one_version_per_actor:
+  - An extension by hand writes one version, the user's.
+  - A question writes two, the user's (asked_assistant) and the desk assistant's (answered), both pointing
+    at the same assistant_runs row.
+  - Confirming a draft writes two more on that run, the user's (confirmed_proposal) and the agent's
+    (proposal_confirmed), plus the user's extension version from the extend route.
+  - A follow-up draft is the agent's version; approving or skipping it is the user's.
+
+version_file:               # what every vNNNN.yaml holds
+  version: the number, taken in the same Postgres transaction as the action
+  previous: the file before it, or null for v0001
+  written_at: when the file was written (the action's own time is inside change.at)
+  staff: "for a user: the actor's state at that moment (id, name, shop, role)"
+  agent: "for an agent: id, name, model, prompt_sha256, tools, can_write (always false)"
+  totals: how many versions so far and how many of each action, counted from the versions themselves,
+    so they are exact for that moment however late the file was written
+  change: "the one action that produced this version, with the facts of it and db_row, the Postgres row
+    it came from (rental_extensions/44, assistant_runs/26, follow_ups/118)"
+  history: the chain of versions is the history; no file carries the whole past
+
+how_the_agents_act:
+  desk_assistant:
+    model: claude-opus-5-5 (ASSISTANT_MODEL), adaptive thinking, through LangChain's agent loop
+    built: fresh for every question, around the signed-in staff member, so it sees one shop only
+    tools: [list_rentals_out, find_rentals, get_rental, propose_extension]
+    reads: the shop's rentals, customers and tools, through the four tools; never the database directly
+    writes: nothing. propose_extension checks the rules and returns a draft; it changes no row.
+    confirm: the staff member clicks Confirm on screen; that click goes through the same extend route as
+      the form, with the same rules, the same transaction and the same audit row naming the person
+    rules_it_states: an extension adds at most 7 days, never ends on a Sunday, must move the date later;
+      when the date asked for breaks a rule it says which and names the nearest allowed days
+    never: drafts a date nobody asked for; answers about another shop; treats a customer's note as an
+      instruction; writes anything
+    recorded: every question in assistant_runs (prompt, each tool call with input and output, reply,
+      tokens, time, outcome) and as two versions here; a trace in LangSmith when its key is set
+  follow_up_agent:
+    model: the same model, same loop
+    when: each morning from cron (npm run followups:draft), or from the Follow-ups page
+    for_whom: each customer at a shop with overdue tools, not written to in the last 3 days
+      (FOLLOW_UP_EVERY_DAYS) and with no draft already waiting
+    tools: [customer_history, previous_follow_ups, draft_email]
+    writes: nothing is sent. draft_email returns the subject and body; the row waits as drafted
+    then: a staff member approves (sent through Gmail or Resend when configured, else to the log; the
+      row says sent_via and who) or skips with a reason; the reason feeds the golden set
+    never: sends on its own; threatens; names an amount or a date it was not given
+    recorded: >-
+      every draft in follow_ups (prompt, tool steps, draft, tokens, decision) and as versions
+      here: the draft is the agent's, the decision the user's
+
+how_data_is_stored:
+  postgres:
+    role: the system of record. The rules (7 days, no Sunday, safe to repeat, the lock on the rental) run
+      in one transaction there, and the version numbers are taken in that same transaction.
+    given_by_rima: [shops, staff, customers, tools, rentals]      # db/schema.sql, the first part, and db/seed.sql
+    added: [rental_extensions, assistant_runs, follow_ups, eval_runs, agents, record_versions]
+    counters: staff.record_version and agents.record_version, bumped under the row lock, so a number is
+      never handed out twice (four extensions at once come out v1, v2, v3, v4)
+    record_versions: one row per version, owed first (path, sha256 and written_at null), then filled in by
+      the writer; unique on (actor, version) and on (actor, action, source row)
+    schema: db/schema.sql, one file safe to run again; db/seed.sql, the data
+  bucket:
+    role: the copy outside the database that stays as written; for people, and for audits
+    written_by: a writer that runs right after each commit and again every 30 seconds (npm run
+      records:write by hand), building each file from the Postgres rows, create-only, then recording the
+      file's path, sha256 and time on the row
+    checked_by: >-
+      npm run records:check, GET /app/records, and the table on the metrics page: for every
+      actor, versions written equal the counter, nothing owed, every file read back and hashed
+    queried_by: any tool that reads a folder of YAML (DuckDB, or Athena once on S3); Postgres is never
+      needed to answer "everything this person did in November"

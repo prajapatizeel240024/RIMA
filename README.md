@@ -60,7 +60,7 @@ Or let `deploy.sh` do all of that in one go. `./deploy.sh` starts Postgres (Dock
 
 `docker compose up -d` starts Postgres 16 on port 54329.
 
-`npm run setup` is for local development. It rebuilds the database from nothing: it drops everything, applies the migrations, loads the data in `db/seed.sql`, and then moves every date forward by a whole number of weeks so that the newest check-out falls within the last 7 days.
+`npm run setup` is for local development. It rebuilds the database from nothing: it drops everything, runs `db/schema.sql`, loads the data in `db/seed.sql`, and then moves every date forward by a whole number of weeks so that the newest check-out falls within the last 7 days.
 
 ## Database
 
@@ -78,13 +78,13 @@ The database has nine tables.
 | `assistant_runs` | One row per question put to the assistant: who asked, the question and reply, the prompt the model saw and each tool call with its input and output, tokens and time, the drafted extension if any, and whether the staff member confirmed or dismissed it. |
 | `eval_runs` | One row per golden case per eval run, for both agents: the experiment name, model, the input and output, each check's score and pass or fail. The Golden set page reads this. |
 | `agents` | The two agents as actors with a record of their own: the model and prompt hash they last ran with, and their record version counter. |
-| `record_versions` | One row per version of an actor's record (`staff` has a `record_version` counter too): which actor, the version number, the action and the row it came from, and once written, the file's path, sha256 and time. The files themselves live outside the database, in `records/`, one folder per staff member and per agent; see [docs/production.md](docs/production.md#the-record-nobody-can-edit). |
+| `record_versions` | One row per version of an actor's record (`staff` has a `record_version` counter too): which actor, the version number, the action and the row it came from, and once written, the file's path, sha256 and time. The files themselves live outside the database, in `bucket/`, one folder per user (staff member) and per agent; see [docs/production.md](docs/production.md#the-record-nobody-can-edit). |
 
 All times are local shop time, stored as `timestamp` without time zone. Rental Desk uses the clock and time zone of the machine it runs on.
 
 ### Changing the schema
 
-The tables are defined with Drizzle in `src/server/schema.ts`. The schema is built by the numbered SQL files in `db/migrations/`, applied in order, and Drizzle records which have been applied. `npm run migrate` applies the ones that are pending and does nothing when there are none. To change the schema, change `schema.ts` and run `npm run generate`, which writes the next numbered file.
+The database is two files: `db/schema.sql`, the whole schema, and `db/seed.sql`, the data. Every statement in `schema.sql` creates what is missing and leaves what is there (`CREATE TABLE IF NOT EXISTS`, `ADD COLUMN IF NOT EXISTS`, a constraint only when its name is not yet known), so `npm run migrate` runs the same file on a database that already has tables and does nothing when there is nothing to add. The parts of the file are in the order they were added, Rima's five tables first, so the history still reads top to bottom. The ORM's view of the same tables is `src/server/schema.ts`; to change the schema, change both.
 
 The shops' database holds their live data and is never rebuilt from the seed. A new version of Rental Desk is put in place there by running `npm install`, `npm run build`, `npm run migrate`, then `npm start`, which serves the built screens and the API on port 4301.
 
@@ -108,6 +108,6 @@ Runs the golden set in `eval/assistant-golden.json` against the real model and s
 npm run records:check
 ```
 
-The record check: for every staff member and agent, the versions written equal the counter, nothing is owed, and every file in `records/` still hashes to what was recorded. `npm run records:write` writes any file still owed (the server does this by itself every 30 seconds). `RECORD_STORE=file:<folder>` moves the folder.
+The record check: for every staff member and agent, the versions written equal the counter, nothing is owed, and every file in `bucket/` still hashes to what was recorded. `npm run records:write` writes any file still owed (the server does this by itself every 30 seconds). `BUCKET=file:<folder>` moves the folder.
 
 To run Rental Desk at a known time, set the environment variable `TEST_CLOCK`, for example to `2026-06-01T09:30:00`. Rental Desk and `npm run setup` then treat that as the current time, and a request can carry an `X-Test-Clock` header in the same format to set the time for that request. Without `TEST_CLOCK` the header is ignored.

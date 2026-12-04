@@ -9,8 +9,10 @@ import { toTimestamp } from "./dates";
 import type { Db } from "./db";
 import { agents, assistantRuns, customers, followUps, recordVersions, rentalExtensions, rentals, shops, staff, tools } from "./schema";
 
-// The record nobody can edit. Every staff member and every agent is an actor with a folder of numbered YAML
-// files, one per action: records/staff/7-maria-lopez/v0017.yaml, records/agents/desk-assistant/v0412.yaml.
+// The record nobody can edit. Every staff member (a user) and every agent is an actor with a folder in the
+// bucket of numbered YAML files, one per action: bucket/users/7-maria-lopez/v0017.yaml,
+// bucket/agents/desk-assistant/v0412.yaml. The bucket is a local folder (BUCKET=file:./bucket); S3 and GCS
+// are not connected. bucket/about.yaml describes the layout and every file in it.
 // A version is the actor's current state, running totals, and the one change that produced it. A file is
 // written once and never changed; the chain of versions is the history.
 //
@@ -100,7 +102,7 @@ export async function oweVersion(
 type OwedRow = typeof recordVersions.$inferSelect;
 
 export function recordFolder(actorType: "staff" | "agent", actorId: string, name: string): string {
-  return actorType === "staff" ? path.posix.join("staff", `${actorId}-${slug(name)}`) : path.posix.join("agents", actorId);
+  return actorType === "staff" ? path.posix.join("users", `${actorId}-${slug(name)}`) : path.posix.join("agents", actorId);
 }
 
 function stamp(date: Date | null | undefined): string | null {

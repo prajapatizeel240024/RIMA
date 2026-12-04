@@ -70,9 +70,10 @@ export function AssistantMetrics() {
 
       <h2>The record</h2>
       <p className="muted">
-        Every action by a staff member or an agent is a numbered YAML file in that actor's folder, written once and never
-        edited. Postgres hands out the numbers inside the same transaction as the action; this check reads every file
-        back. {records.data && <>Folder: <code>{records.data.store}</code></>}
+        Every action by a staff member or an agent is a numbered YAML file in that actor's folder in the bucket, written
+        once and never edited. Postgres hands out the numbers inside the same transaction as the action; this check reads
+        every file back. The bucket is a local folder today, not S3 or GCS.{" "}
+        {records.data && <>Bucket: <code>{records.data.store}</code></>}
       </p>
       {records.error ? (
         <Problem error={records.error} />

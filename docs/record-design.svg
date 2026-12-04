@@ -42,7 +42,7 @@
     <text x="322" y="182" font-size="12" font-weight="600" fill="#04342C">version   1, 2, 3 …</text>
     <text x="322" y="202" font-size="12" fill="#04342C">action   extension | assistant_run | …</text>
     <text x="322" y="222" font-size="12" fill="#04342C">source_table, source_id  → the event row</text>
-    <text x="322" y="242" font-size="12" fill="#04342C">path   records/…/v0017.yaml</text>
+    <text x="322" y="242" font-size="12" fill="#04342C">path   bucket/users/…/v0017.yaml</text>
     <text x="322" y="262" font-size="12" fill="#04342C">sha256   of the file as written</text>
     <text x="322" y="282" font-size="12" fill="#04342C">written_at   (null = still owed)</text>
     <text x="322" y="302" font-size="12" fill="#04342C">error</text>
@@ -107,8 +107,8 @@
   <!-- files band -->
   <g>
     <rect x="30" y="500" width="900" height="170" rx="10" fill="#EAF1FB" stroke="#2F5F9E"/>
-    <text x="48" y="524" font-size="13" font-weight="600" fill="#1F3F6E">records/   object store with versioning and object lock, or a local folder in development</text>
-    <text x="48" y="552" font-size="12" font-weight="600" fill="#1F3F6E" font-family="ui-monospace, Menlo, monospace">staff/7-maria-lopez/</text>
+    <text x="48" y="524" font-size="13" font-weight="600" fill="#1F3F6E">bucket/   a local folder today; S3 or GCS (versioning, object lock) is not connected</text>
+    <text x="48" y="552" font-size="12" font-weight="600" fill="#1F3F6E" font-family="ui-monospace, Menlo, monospace">users/7-maria-lopez/</text>
     <text x="48" y="572" font-size="12" fill="#1F3F6E" font-family="ui-monospace, Menlo, monospace">  v0001.yaml</text>
     <text x="48" y="590" font-size="12" fill="#1F3F6E" font-family="ui-monospace, Menlo, monospace">  …</text>
     <text x="48" y="608" font-size="12" fill="#1F3F6E" font-family="ui-monospace, Menlo, monospace">  v0017.yaml   change: extension 212</text>

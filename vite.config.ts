@@ -10,5 +10,5 @@ export default defineConfig({
   // Tests never talk to LangSmith, the model or a mail provider: the scripted model stands in, tracing stays
   // off and approved emails go to the log even when .env has keys. Node's loadEnvFile keeps a variable that
   // is already set, and an empty one counts as unset.
-  test: { include: ["test/**/*.test.ts"], fileParallelism: false, env: { LANGSMITH_TRACING: "false", GMAIL_APP_PASSWORD: "", RESEND_API_KEY: "", RECORD_STORE: "file:./.records-test", RECORD_WRITER: "manual" } },
+  test: { include: ["test/**/*.test.ts"], fileParallelism: false, env: { LANGSMITH_TRACING: "false", GMAIL_APP_PASSWORD: "", RESEND_API_KEY: "", BUCKET: "file:./.bucket-test", RECORD_WRITER: "manual" } },
 });

@@ -10,7 +10,7 @@ if (command === "write") {
   process.exitCode = report.failed.length === 0 ? 0 : 1;
 } else if (command === "check") {
   const check = await checkRecords(db);
-  console.log(`Records in ${check.store}, checked ${check.checkedAt}.`);
+  console.log(`Bucket ${check.store}, checked ${check.checkedAt}.`);
   for (const actor of check.actors) {
     const problems = [
       actor.owed > 0 ? `${actor.owed} owed` : null,
