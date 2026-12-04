@@ -1,0 +1,13 @@
+{
+  "sessions": {
+    "4d9792db-57a3-4a0b-a0d9-d3c50c0298f3": {
+      "user_message_count": 55,
+      "agent_message_count": 831,
+      "start_timestamp": "2026-12-02T16:59:52.892Z",
+      "end_timestamp": "2026-12-04T04:18:02.970Z",
+      "markdown_size_bytes": 1715733,
+      "provider": "claude",
+      "last_updated": "2026-12-04T04:20:09Z"
+    }
+  }
+}
