@@ -44,6 +44,8 @@ const REWORDINGS = [
   // Anything else that names the project or its folder, in exports made after this script was written.
   [/\/Users\/zeelprajapati15062001\/Desktop\/Backend\b/g, "/Users/zeelprajapati15062001/Desktop/<private-project>"],
   [/\bMI[Aa]\b/g, "[private project]"],
+  [/\bmia\b/gi, "[private project]"],
+  [/Desktop\/Backend\b/g, "Desktop/<private-project>"],
 ];
 
 let changed = 0;
