@@ -137,6 +137,28 @@ The drafts the eval makes are deleted afterwards, so it leaves no queue behind; 
 - The follow-up agent never sends. If a future change lets it, the rule should be an allowlist of customers who opted in, a daily cap per shop, and a staff member's name on the cap.
 - Traces contain customer names. With real data, either anonymize before sending (LangSmith's anonymizer hook) or use a LangSmith deployment in the same region as the data, and set a retention period.
 
+## The record nobody can edit
+
+Today every action names a person in a Postgres row: `rental_extensions.extended_by`, `assistant_runs.staff_id`, `follow_ups.decided_by`. The tables are append-only in the code, but a database user with UPDATE or DELETE rights could still rewrite them, and a row has no position: once changed, the old value is gone. For an audit record the property that matters is not where a row sits but whether anyone can change it at all. The design below adds that without moving the rules out of Postgres.
+
+![Record design: Postgres owns the facts and hands out version numbers; one folder of numbered YAML versions per staff member and per agent holds the trail](record-design.svg)
+
+**Postgres stays the system of record.** The 7-day limit, the no-Sunday rule, the safe-to-repeat check and the lock on the rental all run inside one transaction, and only the database gives a lock. The three event tables above do not change.
+
+**Every actor gets a versioned record.** A staff member and an agent are both actors. Each has a folder in an object store, `records/staff/7-maria-lopez/` or `records/agents/desk-assistant/`, holding numbered files `v0001.yaml`, `v0002.yaml`, … and a `latest.yaml` copy of the newest. Nothing is ever edited in place; every action writes the next version. A version is the actor's current state (profile or model and prompt hash), running totals, and the one change that produced it, with the Postgres row id of that change. The chain of versions is the history, so no version needs to carry the whole past, and a file stays small after years of use.
+
+**One event, one version per actor.** An extension writes one version for the staff member. A question to the assistant has two actors, so it writes one for the staff member who asked and one for the agent that answered, both pointing at the same `assistant_runs` row. Confirming a drafted extension writes the extension version for the person and an `outcome: confirmed` version for the agent. Drafting a follow-up is an agent version; approving or skipping it is a staff version.
+
+**Two additions to the schema.** A `record_version` column on `staff` and on a new `agents` table (`id`, `model`, `prompt_sha256`), and a `record_versions` table with one row per version owed or written: `actor_type`, `actor_id`, `version`, `action`, `source_table`, `source_id`, `path`, `sha256`, `written_at`, `error`. Two unique constraints carry the guarantees: `(actor_type, actor_id, version)` so no number is used twice, and `(actor_type, actor_id, source_table, source_id)` so an event gives an actor exactly one version, which makes a retried request harmless.
+
+**How a version is written.** The route inserts the event row, bumps each actor's `record_version` and inserts the owed `record_versions` rows, all in the same transaction as the rules, so the version number is handed out under the lock and two desks acting at once cannot both claim v0016. After commit a background writer builds the YAML from the rows, writes it create-only (a name is written once; a second write of the same name fails loudly), and fills in `path`, `sha256` and `written_at`. If the store is down the row keeps `error` and the writer retries; Postgres holds every fact the file needs, so nothing is lost and the request never waits on the bucket. On S3 or GCS the bucket has versioning and object lock on, so even an administrator cannot delete or overwrite a version inside the retention window. In development `RECORD_STORE=file:./records` writes to a local folder with the same create-only rule, and the tests use a temp folder, so the suite stays offline.
+
+**A nightly check** compares, for every actor, the count of written versions with `record_version`, confirms every row has `written_at`, and recomputes each file's hash against `sha256`. A mismatch is shown on an admin page, not logged quietly.
+
+**Asking questions of the record.** "Everything Maria did in November" is a query over the files, not over Postgres. DuckDB locally, or Athena on S3, reads a folder of YAML or JSON directly and answers it in SQL, so the record can be audited without touching the production database. For the agent the same query, read from the day a prompt changed, shows what it did differently, with the exact prompt hash and model on every version.
+
+**Why not just revoke UPDATE and DELETE on the tables.** That is the first step, and it should be done regardless. It protects against the app, not against whoever holds the database password, and it leaves no copy outside the database. The versioned files are the copy, in a form a person can open with no tool and a store that refuses to change it.
+
 ## Rollout
 
 The assistant is off unless its key is present, so the rollout is by configuration: one shop first (set the key in that shop's deployment only), watch the metrics page and the confirmation rate for two weeks, then the other two. Nothing else in Rental Desk depends on it, so turning it off is removing a key.
